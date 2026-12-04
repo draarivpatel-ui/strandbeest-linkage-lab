@@ -1364,12 +1364,13 @@ class DocumentationHonestyTests(unittest.TestCase):
 
     def test_worksheet_is_a_planning_document_not_a_submission(self):
         for token in [
-            'Made with Math', 'Art and Sculpture', 'planning worksheet', 'Do not submit',
+            'Made with Math', 'planning worksheet', 'Do not submit',
             'materials checklist', 'safety checklist', 'photo and video evidence checklist',
             'what is true today', 'what remains unclaimed',
         ]:
             with self.subTest(token=token):
                 self.assertIn(token, self.worksheet)
+        self.assertNotIn('Art and Sculpture', self.worksheet)
         self.assertNotIn('already built', self.worksheet.lower())
         self.assertNotIn('final submission', self.worksheet.lower())
 

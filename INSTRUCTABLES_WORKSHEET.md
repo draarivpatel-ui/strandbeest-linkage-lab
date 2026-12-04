@@ -1,6 +1,6 @@
 # StrandbeestLab INSTRUCTABLES_WORKSHEET
 
-This is an honest **planning worksheet** for a possible Instructables-style writeup. Contest labels supplied in the project brief are "Made with Math" (Jan 25) and "Art and Sculpture" (Dec 21). The Instructables contests page listed "Made with Math" as closing Jan. 25, 2027 when it was checked on 2026-12-04; no prize amount has been verified, and the "Art and Sculpture" label has not been checked against a source. This file does not verify eligibility, judging criteria, or availability; those must be checked independently before any use.
+This is an honest **planning worksheet** for a possible Instructables-style writeup. The contest label supplied in the project brief is "Made with Math" (Jan 25). The Instructables contests page listed "Made with Math" as closing Jan. 25, 2027 when it was checked on 2026-12-04; no prize amount has been verified. This file does not verify eligibility, judging criteria, or availability; those must be checked independently before any use.
 
 **Status: CAD-render-only.** No physical print, physical assembly, photograph, measurement, durability result, or contest result exists in this repository. Zero fabricated physical evidence is included or implied.
 

@@ -55,6 +55,17 @@ BORE_CIRCUMRADIUS = IDEAL_BORE_RADIUS / math.cos(math.pi / 64)
 CLOSURE_RESIDUAL_BOUND = 1.0e-12
 TIER_COUNT = 6
 
+# Social-card tags name this repository's own canonical address.  Link previews
+# read them and the page never requests them; the offline scan removes exactly
+# these tags and requires each to appear once.
+CANONICAL_URL = 'https://aariv.xyz/strandbeest-linkage-lab/'
+PREVIEW_URL = CANONICAL_URL + 'docs/og-preview.png'
+SOCIAL_CARD_TAGS = (
+    '<meta property="og:url" content="' + CANONICAL_URL + '">',
+    '<meta property="og:image" content="' + PREVIEW_URL + '">',
+    '<meta name="twitter:image" content="' + PREVIEW_URL + '">',
+)
+
 # Fastener dimensions restated here so the fastener sweep below is independent
 # of the generator's own tables.
 PIN_FLANGE_RADIUS = 4.2
@@ -1101,9 +1112,13 @@ class OfflineStudioTests(unittest.TestCase):
             r'cdn\.',
             r'googleapis',
         ]
+        remainder = self.html
+        for tag in SOCIAL_CARD_TAGS:
+            self.assertEqual(remainder.count(tag), 1, tag)
+            remainder = remainder.replace(tag, '')
         for pattern in forbidden_patterns:
             with self.subTest(pattern=pattern):
-                self.assertIsNone(re.search(pattern, self.html, re.IGNORECASE), pattern)
+                self.assertIsNone(re.search(pattern, remainder, re.IGNORECASE), pattern)
         self.assertIn("default-src 'none'", self.html)
         self.assertIn("connect-src 'none'", self.html)
         self.assertIn("font-src 'none'", self.html)

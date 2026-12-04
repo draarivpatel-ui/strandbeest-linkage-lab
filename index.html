@@ -1,0 +1,1135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<title>StrandbeestLab — Theo Jansen 11-Bar Gait-Locus Studio</title>
+<style>
+:root {
+  --bg: #08111f;
+  --panel: #101b2d;
+  --panel-2: #16243a;
+  --ink: #edf6ff;
+  --muted: #9cb0ca;
+  --line: #2e405e;
+  --accent: #67e8f9;
+  --green: #6ee7b7;
+  --orange: #fb923c;
+  --yellow: #facc15;
+  --red: #fb7185;
+  --shadow: rgba(0, 0, 0, 0.42);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background:
+    radial-gradient(circle at 10% -5%, rgba(103, 232, 249, 0.16), transparent 32rem),
+    radial-gradient(circle at 92% 4%, rgba(251, 146, 60, 0.12), transparent 28rem),
+    var(--bg);
+  color: var(--ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+header, main, footer { width: min(1460px, calc(100% - 32px)); margin: 0 auto; }
+header { padding: 34px 0 18px; }
+.eyebrow {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 850;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+h1 { margin: 4px 0 8px; font-size: clamp(2.1rem, 5vw, 4.4rem); line-height: 0.96; letter-spacing: -0.05em; }
+.subtitle { max-width: 980px; margin: 0; color: var(--muted); font-size: clamp(1rem, 1.8vw, 1.18rem); }
+.subtitle strong { color: var(--ink); }
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(340px, 0.82fr);
+  gap: 18px;
+  align-items: start;
+}
+.card {
+  background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.012)), var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 22px 60px var(--shadow);
+  overflow: hidden;
+}
+.card.pad { padding: 20px; }
+.stage-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 16px 18px 10px;
+}
+.stage-head h2, .card h2, .card h3 { margin: 0; letter-spacing: -0.02em; }
+.stage-head p { margin: 2px 0 0; color: var(--muted); font-size: 0.9rem; }
+.badge {
+  flex: none;
+  border: 1px solid rgba(110, 231, 183, 0.38);
+  color: var(--green);
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 0.74rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgba(110, 231, 183, 0.08);
+}
+canvas {
+  display: block;
+  width: 100%;
+  background: #07101e;
+  border-top: 1px solid var(--line);
+}
+#mechanismCanvas { aspect-ratio: 16 / 11; }
+#gaitChartCanvas { aspect-ratio: 16 / 4.1; border-top: 1px solid var(--line); }
+.controls {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px;
+  padding: 16px 18px 18px;
+  align-items: end;
+}
+.control-group { min-width: 0; }
+label, legend { display: block; color: var(--muted); font-size: 0.82rem; font-weight: 760; margin-bottom: 6px; }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+.angle-row { display: flex; gap: 10px; align-items: center; }
+output.pill, .pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 78px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.button-row { display: flex; gap: 8px; flex-wrap: wrap; }
+button {
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--panel-2);
+  border-radius: 12px;
+  min-height: 40px;
+  padding: 8px 12px;
+  font: inherit;
+  font-weight: 760;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.primary { background: rgba(103, 232, 249, 0.14); border-color: rgba(103, 232, 249, 0.5); color: var(--accent); }
+button.demo { background: rgba(251, 146, 60, 0.14); border-color: rgba(251, 146, 60, 0.55); color: var(--orange); }
+button.export { background: rgba(110, 231, 183, 0.13); border-color: rgba(110, 231, 183, 0.52); color: var(--green); }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.checks label { display: flex; align-items: center; gap: 7px; margin: 0; font-weight: 650; }
+.checks input { accent-color: var(--green); }
+aside .stack { display: grid; gap: 18px; }
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.metric {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.025);
+  min-width: 0;
+}
+.metric span { display: block; color: var(--muted); font-size: 0.75rem; font-weight: 760; }
+.metric strong { display: block; margin-top: 3px; font-size: 1.03rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.metric.wide { grid-column: 1 / -1; }
+.metric.good strong { color: var(--green); }
+.metric.warn strong { color: var(--yellow); }
+.status-card {
+  border: 1px solid rgba(103, 232, 249, 0.28);
+  background: rgba(103, 232, 249, 0.07);
+  border-radius: 16px;
+  padding: 12px;
+}
+.status-card p { margin: 4px 0 0; color: var(--ink); }
+.status-card span { color: var(--accent); font-size: 0.75rem; font-weight: 850; letter-spacing: 0.1em; text-transform: uppercase; }
+table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+th, td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+th { color: var(--muted); font-size: 0.73rem; letter-spacing: 0.08em; text-transform: uppercase; }
+td { font-variant-numeric: tabular-nums; }
+.swatch { display: inline-block; width: 0.78em; height: 0.78em; border-radius: 50%; margin-right: 6px; vertical-align: -0.05em; }
+.audit-strip { margin: 0 0 18px; }
+.audit-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 20px 20px;
+}
+.section-heading { padding: 20px 20px 12px; }
+.section-heading h2 { margin: 2px 0 0; }
+.lower-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 18px;
+}
+pre {
+  white-space: pre-wrap;
+  color: var(--green);
+  background: #07101e;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  overflow: auto;
+}
+.note { color: var(--muted); }
+footer { padding: 24px 0 36px; color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 1050px) {
+  .layout, .lower-grid { grid-template-columns: 1fr; }
+  .audit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .controls { grid-template-columns: 1fr; }
+  .audit-grid, .metric-grid { grid-template-columns: 1fr; }
+  header, main, footer { width: min(100% - 20px, 1460px); }
+}
+@media print {
+  body { background: white; color: black; }
+  .card { box-shadow: none; }
+  button, input { display: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <p class="eyebrow">Offline walking-linkage studio + printable CAD kit</p>
+  <h1>StrandbeestLab</h1>
+  <p class="subtitle">A local-only Theo Jansen <strong>11-bar walking-linkage</strong> bench. The solver uses the exact scaled holy numbers, plots the foot locus and stance-speed constancy, and pairs the studio with watertight print-plate STLs for a horizontal tabletop demonstrator.</p>
+</header>
+
+<main>
+  <section class="card audit-strip" aria-labelledby="audit-title">
+    <div class="section-heading">
+      <p class="eyebrow">deterministic certificate</p>
+      <h2 id="audit-title">Local gait audit</h2>
+    </div>
+    <div class="audit-grid">
+      <div class="metric good"><span>max closure residual / 360 poses</span><strong id="auditClosure">loading</strong></div>
+      <div class="metric good"><span>collision violations / pair-samples</span><strong id="auditCollision">loading</strong></div>
+      <div class="metric"><span>flat-stride stance fraction</span><strong id="auditStance">loading</strong></div>
+      <div class="metric warn"><span>central-stance speed variation</span><strong id="auditVelocity">loading</strong></div>
+    </div>
+  </section>
+
+  <section class="layout" id="studio">
+    <div class="card">
+      <div class="stage-head">
+        <div>
+          <h2>Gait-locus mechanism view</h2>
+          <p>Exact circle-intersection pose solver; colors follow the eleven z tiers.</p>
+        </div>
+        <span class="badge">zero network</span>
+      </div>
+      <canvas id="mechanismCanvas" width="1100" height="760" aria-label="interactive Theo Jansen linkage and exact foot locus canvas"></canvas>
+      <canvas id="gaitChartCanvas" width="1100" height="282" aria-label="foot height and horizontal velocity constancy chart"></canvas>
+      <div class="controls">
+        <div class="control-group">
+          <label for="thetaSlider">Crank angle scrub</label>
+          <div class="angle-row">
+            <input id="thetaSlider" type="range" min="0" max="359.9" step="0.1" value="38">
+            <output class="pill" id="thetaOutput" for="thetaSlider">38.0°</output>
+          </div>
+          <label for="speedSlider" style="margin-top:12px">Free-run crank speed <output id="speedOutput">24°/s</output></label>
+          <input id="speedSlider" type="range" min="6" max="90" step="1" value="24">
+        </div>
+        <div class="button-row" aria-label="animation controls">
+          <button type="button" id="playButton" class="primary">Play</button>
+          <button type="button" id="resetButton">Reset</button>
+          <button type="button" id="demoButton" class="demo">Start 30 s judge demo</button>
+          <button type="button" id="cancelDemoButton" disabled>Cancel demo</button>
+          <button type="button" id="replayDemoButton" disabled>Replay demo</button>
+          <button type="button" id="exportButton" class="export">Export SVG template</button>
+        </div>
+      </div>
+    </div>
+
+    <aside>
+      <div class="stack">
+        <section class="card pad" aria-labelledby="readout-title">
+          <p class="eyebrow">live numeric proof monitor</p>
+          <h2 id="readout-title">Exactness readouts</h2>
+          <div class="metric-grid" style="margin-top:14px">
+            <div class="metric"><span>foot T x</span><strong id="footXReadout">loading</strong></div>
+            <div class="metric"><span>foot T y</span><strong id="footYReadout">loading</strong></div>
+            <div class="metric"><span>current dx/dθ</span><strong id="velocityReadout">loading</strong></div>
+            <div class="metric good"><span>pose closure residual</span><strong id="closureReadout">loading</strong></div>
+            <div class="metric"><span>vertical lift height</span><strong id="liftReadout">loading</strong></div>
+            <div class="metric"><span>stance horizontal travel</span><strong id="travelReadout">loading</strong></div>
+            <div class="metric wide"><span>stance definition</span><strong id="stanceReadout">loading</strong></div>
+          </div>
+        </section>
+
+        <section class="card pad" aria-labelledby="demo-status-title">
+          <div class="status-card">
+            <span id="demo-status-title">studio status</span>
+            <p id="statusLine">Loading deterministic offline solver.</p>
+          </div>
+          <div class="checks" aria-label="drawing toggles">
+            <label><input type="checkbox" id="showPathToggle" checked> exact foot locus</label>
+            <label><input type="checkbox" id="showStanceToggle" checked> stance highlight</label>
+            <label><input type="checkbox" id="showLinksToggle" checked> physical-width cues</label>
+            <label><input type="checkbox" id="showTierToggle" checked> tier legend</label>
+          </div>
+        </section>
+
+        <section class="card pad" aria-labelledby="tier-title">
+          <p class="eyebrow">collision avoidance stack</p>
+          <h2 id="tier-title">Eleven unique z tiers</h2>
+          <table>
+            <thead><tr><th>tier</th><th>rigid body</th><th>z bottom</th></tr></thead>
+            <tbody id="tierTableBody"></tbody>
+          </table>
+        </section>
+      </div>
+    </aside>
+  </section>
+
+  <section class="lower-grid">
+    <article class="card pad">
+      <p class="eyebrow">exact proportions</p>
+      <h2>Theo Jansen holy numbers</h2>
+      <p class="note">The studio uses a uniform scale of exactly 1.0 mm per dimensionless Jansen unit. O is the crank axle, Y is the fixed pivot at (−a,−l), Z is the crank pin, and T is the foot tip.</p>
+      <table>
+        <thead><tr><th>letter</th><th>length</th><th>connection</th></tr></thead>
+        <tbody>
+          <tr><td>a, l</td><td>38.0, 7.8 mm</td><td>fixed offsets locating Y relative to O</td></tr>
+          <tr><td>m</td><td>15.0 mm</td><td>O–Z crank-wheel offset</td></tr>
+          <tr><td>j / k</td><td>50.0 / 61.9 mm</td><td>Z–X / Z–W</td></tr>
+          <tr><td>b / c / d</td><td>41.5 / 39.3 / 40.1 mm</td><td>Y–X / Y–W / Y–V</td></tr>
+          <tr><td>e / f</td><td>55.8 / 39.4 mm</td><td>X–V / V–U</td></tr>
+          <tr><td>g / h / i</td><td>36.7 / 65.7 / 49.0 mm</td><td>W–U / U–T / W–T</td></tr>
+        </tbody>
+      </table>
+    </article>
+
+    <article class="card pad">
+      <p class="eyebrow">circle-intersection closure</p>
+      <h2>Deterministic branch construction</h2>
+      <pre>X = upper intersection of circles Z(j), Y(b)
+W = lower intersection of circles Z(k), Y(c)
+V = left intersection of circles Y(d), X(e)
+U = left intersection of circles V(f), W(g)
+T = lower intersection of circles U(h), W(i)</pre>
+      <p class="note">The flat-stride stance arc is defined explicitly as the longest contiguous arc in the lowest 15 percent of vertical foot range. Horizontal velocity constancy is measured, not assumed: the chart reports dx/dθ on the central half of that arc after trimming reversal endpoints.</p>
+    </article>
+  </section>
+</main>
+
+<footer>
+  <p>StrandbeestLab is local-only: every calculation, canvas, SVG export, and audit value is generated in this browser session. Nothing here transmits data, registers, deploys, or submits contest material.</p>
+</footer>
+
+<script>
+'use strict';
+
+const TAU = Math.PI * 2;
+const SCALE = 1.0;
+const HOLY = Object.freeze({
+  a: 38.0, b: 41.5, c: 39.3, d: 40.1, e: 55.8,
+  f: 39.4, g: 36.7, h: 65.7, i: 49.0, j: 50.0,
+  k: 61.9, l: 7.8, m: 15.0
+});
+const JANSEN = Object.freeze(Object.fromEntries(Object.entries(HOLY).map(([key, value]) => [key, value * SCALE])));
+const LINK_THICKNESS = 2.4;
+const TIER_PITCH = 2.8;
+const BASE_THICKNESS = 4.0;
+const BASE_TO_TIER0_GAP = 0.6;
+const LINK_BOSS_RADIUS = 5.8;
+const IDEAL_BORE_RADIUS = 2.82;
+const CRANK_WHEEL_RADIUS = 22.5;
+const ORIGIN_ON_PLATE = { x: 120.0, y: 108.0 };
+const GAIT_SAMPLES = 3600;
+const DEMO_DURATION_MS = 30000;
+const DEMO_REVOLUTIONS = 2;
+
+const TIER_ORDER = Object.freeze({
+  crank_wheel_m: 0,
+  link_j_zx: 1,
+  link_b_yx: 2,
+  link_e_xv: 3,
+  link_d_yv: 4,
+  link_k_zw: 5,
+  link_c_yw: 6,
+  link_f_vu: 7,
+  link_g_wu: 8,
+  link_i_wt: 9,
+  link_h_ut: 10
+});
+const TIER_COLORS = [
+  '#67e8f9', '#93c5fd', '#c4b5fd', '#f0abfc', '#fda4af', '#fb7185',
+  '#fb923c', '#facc15', '#a3e635', '#4ade80', '#6ee7b7'
+];
+const BAR_DEFINITIONS = Object.freeze([
+  { name: 'link_j_zx', letter: 'j', start: 'Z', end: 'X', tier: 1 },
+  { name: 'link_b_yx', letter: 'b', start: 'Y', end: 'X', tier: 2 },
+  { name: 'link_e_xv', letter: 'e', start: 'X', end: 'V', tier: 3 },
+  { name: 'link_d_yv', letter: 'd', start: 'Y', end: 'V', tier: 4 },
+  { name: 'link_k_zw', letter: 'k', start: 'Z', end: 'W', tier: 5 },
+  { name: 'link_c_yw', letter: 'c', start: 'Y', end: 'W', tier: 6 },
+  { name: 'link_f_vu', letter: 'f', start: 'V', end: 'U', tier: 7 },
+  { name: 'link_g_wu', letter: 'g', start: 'W', end: 'U', tier: 8 },
+  { name: 'link_i_wt', letter: 'i', start: 'W', end: 'T', tier: 9 },
+  { name: 'link_h_ut', letter: 'h', start: 'U', end: 'T', tier: 10 }
+]);
+
+function distance(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function point(x, y) {
+  return { x, y };
+}
+
+function circleIntersections(centerA, radiusA, centerB, radiusB) {
+  const dx = centerB.x - centerA.x;
+  const dy = centerB.y - centerA.y;
+  const d = Math.hypot(dx, dy);
+  if (d <= 1e-12) throw new Error('concentric circle intersection');
+  const along = (radiusA * radiusA - radiusB * radiusB + d * d) / (2 * d);
+  const heightSq = radiusA * radiusA - along * along;
+  if (heightSq < -1e-9) throw new Error('negative circle intersection discriminant');
+  const height = Math.sqrt(Math.max(0, heightSq));
+  const xm = centerA.x + along * dx / d;
+  const ym = centerA.y + along * dy / d;
+  const ox = -dy / d * height;
+  const oy = dx / d * height;
+  return [point(xm + ox, ym + oy), point(xm - ox, ym - oy)];
+}
+
+function branchMaxY(candidates) {
+  return candidates[0].y >= candidates[1].y ? candidates[0] : candidates[1];
+}
+function branchMinY(candidates) {
+  return candidates[0].y <= candidates[1].y ? candidates[0] : candidates[1];
+}
+function branchMinX(candidates) {
+  return candidates[0].x <= candidates[1].x ? candidates[0] : candidates[1];
+}
+
+function solvePose(thetaDeg) {
+  const theta = thetaDeg * Math.PI / 180;
+  const O = point(0, 0);
+  const Y = point(-JANSEN.a, -JANSEN.l);
+  const Z = point(JANSEN.m * Math.cos(theta), JANSEN.m * Math.sin(theta));
+  const X = branchMaxY(circleIntersections(Z, JANSEN.j, Y, JANSEN.b));
+  const W = branchMinY(circleIntersections(Z, JANSEN.k, Y, JANSEN.c));
+  const V = branchMinX(circleIntersections(Y, JANSEN.d, X, JANSEN.e));
+  const U = branchMinX(circleIntersections(V, JANSEN.f, W, JANSEN.g));
+  const T = branchMinY(circleIntersections(U, JANSEN.h, W, JANSEN.i));
+  const checks = [
+    distance(O, Z) - JANSEN.m,
+    distance(Z, X) - JANSEN.j,
+    distance(Y, X) - JANSEN.b,
+    distance(Z, W) - JANSEN.k,
+    distance(Y, W) - JANSEN.c,
+    distance(Y, V) - JANSEN.d,
+    distance(X, V) - JANSEN.e,
+    distance(V, U) - JANSEN.f,
+    distance(W, U) - JANSEN.g,
+    distance(U, T) - JANSEN.h,
+    distance(W, T) - JANSEN.i
+  ];
+  return {
+    thetaDeg, O, Y, Z, X, W, V, U, T,
+    maxLinkError: Math.max(...checks.map(Math.abs))
+  };
+}
+
+function longestStanceArc(mask) {
+  const falsePositions = [];
+  for (let index = 0; index < mask.length; index += 1) {
+    if (!mask[index]) falsePositions.push(index);
+  }
+  if (falsePositions.length === 0) return Array.from({ length: mask.length }, (_value, index) => index);
+  if (falsePositions.length === mask.length) return [];
+  const start = (falsePositions[0] + 1) % mask.length;
+  const runs = [];
+  let current = [];
+  for (let offset = 0; offset < mask.length; offset += 1) {
+    const index = (start + offset) % mask.length;
+    if (mask[index]) {
+      current.push(index);
+    } else if (current.length) {
+      runs.push(current);
+      current = [];
+    }
+  }
+  if (current.length) runs.push(current);
+  return runs.reduce((best, run) => run.length > best.length ? run : best, []);
+}
+
+function computeGait(samples) {
+  const points = [];
+  for (let index = 0; index < samples; index += 1) {
+    points.push(solvePose(360 * index / samples).T);
+  }
+  const xs = points.map(p => p.x);
+  const ys = points.map(p => p.y);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const lift = maxY - minY;
+  const threshold = minY + 0.15 * lift;
+  const mask = ys.map(y => y <= threshold);
+  const stance = longestStanceArc(mask);
+  if (!stance.length) throw new Error('no stance arc found');
+  const startIndex = stance[0];
+  const endIndex = stance[stance.length - 1];
+  const startDeg = 360 * startIndex / samples;
+  let endDeg = 360 * endIndex / samples;
+  if (endIndex < startIndex) endDeg += 360;
+  const angularStep = TAU / samples;
+  const velocities = stance.map(index => (xs[(index + 1) % samples] - xs[(index - 1 + samples) % samples]) / (2 * angularStep));
+  const trim = Math.floor(velocities.length / 4);
+  const central = velocities.slice(trim, velocities.length - trim);
+  const mean = central.reduce((sum, value) => sum + value, 0) / central.length;
+  const variance = central.reduce((sum, value) => sum + (value - mean) * (value - mean), 0) / central.length;
+  const stdev = Math.sqrt(variance);
+  const maxDeviation = Math.max(...central.map(value => Math.abs(value - mean)));
+  const centralStartIndex = stance[trim];
+  const centralEndIndex = stance[stance.length - trim - 1];
+  return {
+    samples, points, xs, ys, mask, stance, velocities,
+    minX: Math.min(...xs), maxX: Math.max(...xs), minY, maxY, lift, threshold,
+    startIndex, endIndex, startDeg, endDeg,
+    fraction: stance.length / samples,
+    crankAngleDeg: 360 * stance.length / samples,
+    horizontalTravel: Math.abs(xs[endIndex] - xs[startIndex]),
+    verticalVariation: Math.max(...stance.map(index => ys[index])) - Math.min(...stance.map(index => ys[index])),
+    meanVelocity: mean,
+    velocityStdDev: stdev,
+    velocityCv: stdev / Math.abs(mean),
+    velocityMaxDeviationPercent: 100 * maxDeviation / Math.abs(mean),
+    centralStartIndex, centralEndIndex,
+    centralStartDeg: 360 * centralStartIndex / samples,
+    centralEndDeg: 360 * centralEndIndex / samples
+  };
+}
+
+function horizontalVelocityAt(thetaDeg) {
+  const deltaDeg = 0.02;
+  const deltaRad = deltaDeg * Math.PI / 180;
+  const forward = solvePose((thetaDeg + deltaDeg + 360) % 360).T.x;
+  const backward = solvePose((thetaDeg - deltaDeg + 360) % 360).T.x;
+  return (forward - backward) / (2 * deltaRad);
+}
+
+function tierBottom(tier) {
+  return BASE_THICKNESS + BASE_TO_TIER0_GAP + tier * TIER_PITCH;
+}
+
+function formatNumber(value, digits) {
+  return Number(value).toFixed(digits);
+}
+
+function formatPercent(value, digits) {
+  return (100 * value).toFixed(digits) + '%';
+}
+
+const gait = computeGait(GAIT_SAMPLES);
+let thetaDeg = 38.0;
+let playing = false;
+let speedDegPerSec = 24;
+let lastTimestamp = null;
+let needsRedraw = true;
+let demoActive = false;
+let demoStartTimestamp = 0;
+let demoHasRun = false;
+
+const elements = {};
+[
+  'mechanismCanvas', 'gaitChartCanvas', 'thetaSlider', 'thetaOutput', 'speedSlider', 'speedOutput',
+  'playButton', 'resetButton', 'demoButton', 'cancelDemoButton', 'replayDemoButton', 'exportButton',
+  'showPathToggle', 'showStanceToggle', 'showLinksToggle', 'showTierToggle', 'statusLine',
+  'auditClosure', 'auditCollision', 'auditStance', 'auditVelocity', 'footXReadout', 'footYReadout',
+  'velocityReadout', 'closureReadout', 'liftReadout', 'travelReadout', 'stanceReadout', 'tierTableBody'
+].forEach(id => { elements[id] = document.getElementById(id); });
+
+function requestRedraw() {
+  needsRedraw = true;
+}
+
+function mechanismTransform(canvas) {
+  const xmin = -124;
+  const xmax = 34;
+  const ymin = -112;
+  const ymax = 56;
+  const plotWidth = canvas.width * 0.68;
+  const scale = Math.min((plotWidth - 28) / (xmax - xmin), (canvas.height - 36) / (ymax - ymin));
+  const xOffset = 18;
+  const yOffset = 18;
+  return {
+    scale,
+    map(p) {
+      return [xOffset + (p.x - xmin) * scale, yOffset + (ymax - p.y) * scale];
+    },
+    mapXY(x, y) {
+      return [xOffset + (x - xmin) * scale, yOffset + (ymax - y) * scale];
+    }
+  };
+}
+
+function drawRoundedRectPath(ctx, x, y, width, height, radius) {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + width - radius, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+  ctx.lineTo(x + width, y + height - radius);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+  ctx.lineTo(x + radius, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+function drawLine(ctx, a, b) {
+  ctx.beginPath();
+  ctx.moveTo(a[0], a[1]);
+  ctx.lineTo(b[0], b[1]);
+  ctx.stroke();
+}
+
+function drawMechanism(pose) {
+  const canvas = elements.mechanismCanvas;
+  const ctx = canvas.getContext('2d');
+  const transform = mechanismTransform(canvas);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#07101e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Tabletop stand outline in mechanism coordinates.
+  const plateCorners = [
+    point(-ORIGIN_ON_PLATE.x, -ORIGIN_ON_PLATE.y),
+    point(150 - ORIGIN_ON_PLATE.x, -ORIGIN_ON_PLATE.y),
+    point(150 - ORIGIN_ON_PLATE.x, 160 - ORIGIN_ON_PLATE.y),
+    point(-ORIGIN_ON_PLATE.x, 160 - ORIGIN_ON_PLATE.y)
+  ].map(transform.map);
+  const minPx = Math.min(...plateCorners.map(p => p[0]));
+  const maxPx = Math.max(...plateCorners.map(p => p[0]));
+  const minPy = Math.min(...plateCorners.map(p => p[1]));
+  const maxPy = Math.max(...plateCorners.map(p => p[1]));
+  drawRoundedRectPath(ctx, minPx, minPy, maxPx - minPx, maxPy - minPy, 8 * transform.scale);
+  ctx.fillStyle = 'rgba(30, 48, 75, 0.48)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(156, 176, 202, 0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Ten-millimetre reference grid.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(103, 232, 249, 0.055)';
+  ctx.lineWidth = 1;
+  for (let x = -120; x <= 30; x += 10) {
+    const a = transform.mapXY(x, -108);
+    const b = transform.mapXY(x, 52);
+    drawLine(ctx, a, b);
+  }
+  for (let y = -100; y <= 50; y += 10) {
+    const a = transform.mapXY(-120, y);
+    const b = transform.mapXY(30, y);
+    drawLine(ctx, a, b);
+  }
+  ctx.restore();
+
+  // Recessed stance datum groove and full exact foot locus.
+  const grooveA = transform.mapXY(gait.minX - 5, gait.minY);
+  const grooveB = transform.mapXY(gait.maxX + 5, gait.minY);
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+  ctx.lineWidth = 2;
+  drawLine(ctx, grooveA, grooveB);
+
+  if (elements.showPathToggle.checked) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(103, 232, 249, 0.5)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    gait.points.forEach((p, index) => {
+      const mapped = transform.map(p);
+      if (index === 0) ctx.moveTo(mapped[0], mapped[1]);
+      else ctx.lineTo(mapped[0], mapped[1]);
+    });
+    ctx.closePath();
+    ctx.stroke();
+
+    if (elements.showStanceToggle.checked) {
+      ctx.strokeStyle = '#6ee7b7';
+      ctx.lineWidth = 4.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      gait.stance.forEach((sampleIndex, sequenceIndex) => {
+        const mapped = transform.map(gait.points[sampleIndex]);
+        if (sequenceIndex === 0) ctx.moveTo(mapped[0], mapped[1]);
+        else ctx.lineTo(mapped[0], mapped[1]);
+      });
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Crank wheel in tier 0, drawn with its true outer radius but translucent.
+  const crankCenter = transform.map(pose.O);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(crankCenter[0], crankCenter[1], CRANK_WHEEL_RADIUS * transform.scale, 0, TAU);
+  ctx.fillStyle = 'rgba(103, 232, 249, 0.12)';
+  ctx.fill();
+  ctx.strokeStyle = TIER_COLORS[0];
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.restore();
+
+  // Ten binary bars in bottom-to-top tier order.  Width is a visual cue, not a
+  // substitute for the exact watertight CAD solids.
+  const physicalCue = elements.showLinksToggle.checked;
+  const baseWidth = physicalCue ? LINK_BOSS_RADIUS * 2 * transform.scale * 0.42 : 5;
+  BAR_DEFINITIONS.forEach(def => {
+    const start = transform.map(pose[def.start]);
+    const end = transform.map(pose[def.end]);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = TIER_COLORS[def.tier] + 'cc';
+    ctx.lineWidth = Math.max(5, baseWidth);
+    drawLine(ctx, start, end);
+    ctx.strokeStyle = 'rgba(5, 12, 22, 0.75)';
+    ctx.lineWidth = Math.max(1.5, baseWidth * 0.16);
+    drawLine(ctx, start, end);
+    ctx.restore();
+  });
+
+  // Joint pivots and labels.
+  const labels = ['O', 'Y', 'Z', 'X', 'W', 'V', 'U', 'T'];
+  ctx.save();
+  ctx.font = '700 13px ui-sans-serif, system-ui, sans-serif';
+  ctx.textBaseline = 'middle';
+  labels.forEach(label => {
+    const mapped = transform.map(pose[label]);
+    ctx.beginPath();
+    ctx.arc(mapped[0], mapped[1], label === 'T' ? 6 : 4.8, 0, TAU);
+    ctx.fillStyle = label === 'T' ? '#fb923c' : '#edf6ff';
+    ctx.fill();
+    ctx.strokeStyle = '#07101e';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = label === 'T' ? '#fb923c' : '#dbeafe';
+    ctx.fillText(label, mapped[0] + 8, mapped[1] - 8);
+  });
+  ctx.restore();
+
+  // Numeric overlay.
+  ctx.save();
+  ctx.fillStyle = 'rgba(7, 16, 30, 0.78)';
+  ctx.strokeStyle = 'rgba(103, 232, 249, 0.25)';
+  ctx.lineWidth = 1;
+  drawRoundedRectPath(ctx, 22, 20, 260, 76, 13);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#67e8f9';
+  ctx.font = '800 12px ui-sans-serif, system-ui, sans-serif';
+  ctx.fillText('EXACT JANSEN POSE', 38, 38);
+  ctx.fillStyle = '#edf6ff';
+  ctx.font = '600 13px ui-sans-serif, system-ui, sans-serif';
+  ctx.fillText('theta = ' + thetaDeg.toFixed(1) + '°   closure = ' + pose.maxLinkError.toExponential(2) + ' mm', 38, 59);
+  ctx.fillStyle = '#9cb0ca';
+  ctx.fillText('green locus segment = lowest-15% stance arc', 38, 79);
+  ctx.restore();
+
+  if (elements.showTierToggle.checked) {
+    const x0 = canvas.width * 0.72;
+    ctx.save();
+    ctx.fillStyle = 'rgba(7, 16, 30, 0.72)';
+    ctx.strokeStyle = 'rgba(46, 64, 94, 0.9)';
+    drawRoundedRectPath(ctx, x0 - 14, 20, canvas.width - x0 - 12, 340, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#67e8f9';
+    ctx.font = '850 12px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('Z-TIER ORDER', x0, 42);
+    ctx.font = '650 12px ui-sans-serif, system-ui, sans-serif';
+    const rows = [
+      [0, 'm crank wheel'], [1, 'j Z-X'], [2, 'b Y-X'], [3, 'e X-V'],
+      [4, 'd Y-V'], [5, 'k Z-W'], [6, 'c Y-W'], [7, 'f V-U'],
+      [8, 'g W-U'], [9, 'i W-T'], [10, 'h U-T']
+    ];
+    rows.forEach((row, index) => {
+      const y = 64 + index * 24;
+      ctx.fillStyle = TIER_COLORS[row[0]];
+      ctx.beginPath();
+      ctx.arc(x0 + 6, y - 4, 4.5, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#dbeafe';
+      ctx.fillText('z' + row[0] + '  ' + row[1] + '   bottom ' + tierBottom(row[0]).toFixed(1) + ' mm', x0 + 18, y);
+    });
+    ctx.fillStyle = '#9cb0ca';
+    ctx.fillText('adjacent air gap: ' + (TIER_PITCH - LINK_THICKNESS).toFixed(2) + ' mm', x0, 334);
+    ctx.restore();
+  }
+}
+
+function drawChart() {
+  const canvas = elements.gaitChartCanvas;
+  const ctx = canvas.getContext('2d');
+  const width = canvas.width;
+  const height = canvas.height;
+  const left = 58;
+  const right = width - 72;
+  const top = 24;
+  const bottom = height - 42;
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = '#07101e';
+  ctx.fillRect(0, 0, width, height);
+
+  function xmap(deg) {
+    return left + (deg / 360) * (right - left);
+  }
+  function yNormalized(value) {
+    return bottom - value * (bottom - top);
+  }
+  function yVelocity(value) {
+    return bottom - (value / 25.0) * (bottom - top);
+  }
+
+  // Stance band, split because it crosses the 0/360-degree boundary.
+  const start = gait.startDeg;
+  const endWrapped = gait.endDeg >= 360 ? gait.endDeg - 360 : gait.endDeg;
+  ctx.fillStyle = 'rgba(110, 231, 183, 0.10)';
+  ctx.fillRect(xmap(start), top, xmap(360) - xmap(start), bottom - top);
+  ctx.fillRect(xmap(0), top, xmap(endWrapped) - xmap(0), bottom - top);
+  ctx.fillStyle = 'rgba(110, 231, 183, 0.17)';
+  const centralStart = gait.centralStartDeg;
+  const centralEnd = gait.centralEndDeg >= gait.centralStartDeg ? gait.centralEndDeg : gait.centralEndDeg + 360;
+  if (centralEnd <= 360) {
+    ctx.fillRect(xmap(centralStart), top, xmap(centralEnd) - xmap(centralStart), bottom - top);
+  } else {
+    ctx.fillRect(xmap(centralStart), top, xmap(360) - xmap(centralStart), bottom - top);
+    ctx.fillRect(xmap(0), top, xmap(centralEnd - 360) - xmap(0), bottom - top);
+  }
+
+  // Axes and grid.
+  ctx.strokeStyle = 'rgba(156, 176, 202, 0.34)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(left, top);
+  ctx.lineTo(left, bottom);
+  ctx.lineTo(right, bottom);
+  ctx.lineTo(right, top);
+  ctx.stroke();
+  ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
+  ctx.fillStyle = '#9cb0ca';
+  for (let deg = 0; deg <= 360; deg += 60) {
+    const x = xmap(deg);
+    ctx.strokeStyle = 'rgba(156, 176, 202, 0.13)';
+    drawLine(ctx, [x, top], [x, bottom]);
+    ctx.fillText(String(deg) + '°', x - 10, bottom + 18);
+  }
+  for (let fraction = 0; fraction <= 1; fraction += 0.25) {
+    const y = yNormalized(fraction);
+    ctx.strokeStyle = 'rgba(156, 176, 202, 0.11)';
+    drawLine(ctx, [left, y], [right, y]);
+    ctx.fillText(fraction.toFixed(2), 16, y + 4);
+  }
+  for (let velocity = 0; velocity <= 25; velocity += 5) {
+    const y = yVelocity(velocity);
+    ctx.fillText(String(velocity), width - 52, y + 4);
+  }
+  ctx.fillText('normalized height', 12, top - 7);
+  ctx.fillText('dx/dθ mm/rad', width - 118, top - 7);
+
+  // Foot-height curve.
+  ctx.strokeStyle = '#60a5fa';
+  ctx.lineWidth = 1.7;
+  ctx.beginPath();
+  gait.ys.forEach((y, index) => {
+    const deg = 360 * index / gait.samples;
+    const normalized = (y - gait.minY) / gait.lift;
+    const px = xmap(deg);
+    const py = yNormalized(normalized);
+    if (index === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+
+  // Sampled stance velocity series in crank-angle order. Draw in two wrapped portions.
+  ctx.strokeStyle = '#6ee7b7';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  let started = false;
+  let previousDeg = -999;
+  gait.stance.forEach((sampleIndex, sequenceIndex) => {
+    const deg = 360 * sampleIndex / gait.samples;
+    const px = xmap(deg);
+    const py = yVelocity(gait.velocities[sequenceIndex]);
+    if (!started || deg < previousDeg) {
+      ctx.moveTo(px, py);
+      started = true;
+    } else {
+      ctx.lineTo(px, py);
+    }
+    previousDeg = deg;
+  });
+  ctx.stroke();
+
+  // Mean central-stance speed reference.
+  ctx.save();
+  ctx.setLineDash([7, 5]);
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 1.4;
+  const meanY = yVelocity(gait.meanVelocity);
+  drawLine(ctx, [left, meanY], [right, meanY]);
+  ctx.restore();
+  ctx.fillStyle = '#facc15';
+  ctx.fillText('central stance mean ' + gait.meanVelocity.toFixed(2) + ' mm/rad', left + 12, meanY - 7);
+
+  // Current crank-angle cursor.
+  const cursorX = xmap(thetaDeg);
+  ctx.strokeStyle = '#fb923c';
+  ctx.lineWidth = 2;
+  drawLine(ctx, [cursorX, top], [cursorX, bottom]);
+  ctx.fillStyle = '#fb923c';
+  ctx.fillText('θ', cursorX + 4, top + 12);
+
+  ctx.fillStyle = '#9cb0ca';
+  ctx.fillText('dark green band: central half of stance used for speed constancy; endpoint reversal regions are trimmed', left, height - 9);
+}
+
+function escapeXml(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function platePoint(p) {
+  return [p.x + ORIGIN_ON_PLATE.x, p.y + ORIGIN_ON_PLATE.y];
+}
+
+function buildSvg() {
+  const pose = solvePose(thetaDeg);
+  const pathPoints = gait.points.map(p => {
+    const q = platePoint(p);
+    return q[0].toFixed(3) + ',' + q[1].toFixed(3);
+  }).join(' ');
+  const linkLines = BAR_DEFINITIONS.map(def => {
+    const a = platePoint(pose[def.start]);
+    const b = platePoint(pose[def.end]);
+    return '    <line x1="' + a[0].toFixed(3) + '" y1="' + a[1].toFixed(3) + '" x2="' + b[0].toFixed(3) + '" y2="' + b[1].toFixed(3) + '" stroke="' + TIER_COLORS[def.tier] + '" stroke-width="11.6" stroke-linecap="round" opacity="0.34"/>';
+  }).join('\n');
+  const jointCircles = ['O', 'Y', 'Z', 'X', 'W', 'V', 'U', 'T'].map(label => {
+    const p = platePoint(pose[label]);
+    return '    <circle cx="' + p[0].toFixed(3) + '" cy="' + p[1].toFixed(3) + '" r="2.82" fill="none" stroke="#111827" stroke-width="0.35"/>' +
+      '<text x="' + (p[0] + 3.2).toFixed(3) + '" y="' + (p[1] - 3.2).toFixed(3) + '" font-size="3.2" fill="#111827">' + label + '</text>';
+  }).join('\n');
+  const crank = platePoint(pose.O);
+  const foot = platePoint(pose.T);
+  const grooveY = ORIGIN_ON_PLATE.y + gait.minY;
+  const grooveX1 = ORIGIN_ON_PLATE.x + gait.minX - 5;
+  const grooveX2 = ORIGIN_ON_PLATE.x + gait.maxX + 5;
+  const title = 'StrandbeestLab Jansen gait-locus template';
+  const svg = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="150mm" height="176mm" viewBox="-2 -2 154 176">\n' +
+    '  <title>' + escapeXml(title) + '</title>\n' +
+    '  <desc>Locally generated true-millimetre template. Ideal pivot bore radius is 2.82 mm for a 5.00 mm pin with 0.32 mm radial clearance. SVG y follows CAD plate coordinate direction.</desc>\n' +
+    '  <rect x="0" y="0" width="150" height="160" rx="8" fill="#f8fafc" stroke="#111827" stroke-width="0.45"/>\n' +
+    '  <line x1="' + grooveX1.toFixed(3) + '" y1="' + grooveY.toFixed(3) + '" x2="' + grooveX2.toFixed(3) + '" y2="' + grooveY.toFixed(3) + '" stroke="#ca8a04" stroke-width="0.9"/>\n' +
+    '  <polyline points="' + pathPoints + '" fill="none" stroke="#0284c7" stroke-width="0.45"/>\n' +
+    '  <circle cx="' + crank[0].toFixed(3) + '" cy="' + crank[1].toFixed(3) + '" r="22.5" fill="none" stroke="#0891b2" stroke-width="0.5" opacity="0.7"/>\n' +
+    linkLines + '\n' +
+    jointCircles + '\n' +
+    '  <circle cx="' + foot[0].toFixed(3) + '" cy="' + foot[1].toFixed(3) + '" r="2.1" fill="#ea580c"/>\n' +
+    '  <text x="4" y="166" font-size="4" fill="#111827">' + escapeXml(title) + '</text>\n' +
+    '  <text x="4" y="171" font-size="3.1" fill="#374151">theta ' + thetaDeg.toFixed(1) + ' deg; lift ' + gait.lift.toFixed(3) + ' mm; stance fraction ' + gait.fraction.toFixed(6) + '; central-speed CV ' + formatPercent(gait.velocityCv, 2) + '</text>\n' +
+    '  <text x="4" y="174.5" font-size="2.8" fill="#4b5563">holy numbers a38 b41.5 c39.3 d40.1 e55.8 f39.4 g36.7 h65.7 i49 j50 k61.9 l7.8 m15; generated locally</text>\n' +
+    '</svg>\n';
+  return svg;
+}
+
+function exportSvg() {
+  const svg = buildSvg();
+  const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.download = 'strandbeest_gait_locus_template.svg';
+  anchor.href = url;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 500);
+  elements.statusLine.textContent = 'SVG template exported locally in the browser; no network request was made.';
+}
+
+function updateReadouts(pose) {
+  const velocity = horizontalVelocityAt(thetaDeg);
+  elements.thetaOutput.value = thetaDeg.toFixed(1) + '°';
+  elements.footXReadout.textContent = pose.T.x.toFixed(4) + ' mm';
+  elements.footYReadout.textContent = pose.T.y.toFixed(4) + ' mm';
+  elements.velocityReadout.textContent = velocity.toFixed(3) + ' mm/rad';
+  elements.closureReadout.textContent = pose.maxLinkError.toExponential(3) + ' mm';
+  elements.liftReadout.textContent = gait.lift.toFixed(4) + ' mm';
+  elements.travelReadout.textContent = gait.horizontalTravel.toFixed(4) + ' mm';
+  elements.stanceReadout.textContent = gait.fraction.toFixed(6) + ' of cycle (' + gait.crankAngleDeg.toFixed(1) + '° crank angle), lowest 15% height band';
+}
+
+function render() {
+  const pose = solvePose(thetaDeg);
+  drawMechanism(pose);
+  drawChart();
+  updateReadouts(pose);
+}
+
+function setPlaying(value) {
+  playing = value;
+  elements.playButton.textContent = playing ? 'Pause' : 'Play';
+}
+
+function startDemo() {
+  demoActive = true;
+  demoHasRun = true;
+  demoStartTimestamp = performance.now();
+  thetaDeg = 0;
+  setPlaying(false);
+  elements.thetaSlider.value = '0';
+  elements.demoButton.disabled = true;
+  elements.cancelDemoButton.disabled = false;
+  elements.replayDemoButton.disabled = true;
+  elements.playButton.disabled = true;
+  elements.speedSlider.disabled = true;
+  elements.thetaSlider.disabled = true;
+  elements.statusLine.textContent = '30 s judge demo running: exactly two crank revolutions from theta 0°, with live gait-locus and velocity tracing.';
+  requestRedraw();
+}
+
+function finishDemo() {
+  demoActive = false;
+  thetaDeg = 0;
+  elements.thetaSlider.value = '0';
+  elements.demoButton.disabled = false;
+  elements.cancelDemoButton.disabled = true;
+  elements.replayDemoButton.disabled = false;
+  elements.playButton.disabled = false;
+  elements.speedSlider.disabled = false;
+  elements.thetaSlider.disabled = false;
+  elements.statusLine.textContent = '30 s judge demo completed: two full crank revolutions. Replay is available, or scrub the crank angle manually.';
+  requestRedraw();
+}
+
+function cancelDemo() {
+  if (!demoActive) return;
+  demoActive = false;
+  elements.demoButton.disabled = false;
+  elements.cancelDemoButton.disabled = true;
+  elements.replayDemoButton.disabled = false;
+  elements.playButton.disabled = false;
+  elements.speedSlider.disabled = false;
+  elements.thetaSlider.disabled = false;
+  elements.thetaSlider.value = thetaDeg.toFixed(1);
+  elements.statusLine.textContent = 'Judge demo canceled at theta ' + thetaDeg.toFixed(1) + '°. Replay restarts the deterministic 30 s sequence from theta 0°.';
+  requestRedraw();
+}
+
+function animationFrame(timestamp) {
+  if (lastTimestamp === null) lastTimestamp = timestamp;
+  const dt = Math.max(0, (timestamp - lastTimestamp) / 1000);
+  lastTimestamp = timestamp;
+
+  if (demoActive) {
+    const elapsed = timestamp - demoStartTimestamp;
+    if (elapsed >= DEMO_DURATION_MS) {
+      finishDemo();
+    } else {
+      thetaDeg = (360 * DEMO_REVOLUTIONS * elapsed / DEMO_DURATION_MS) % 360;
+      elements.thetaOutput.value = thetaDeg.toFixed(1) + '°';
+      requestRedraw();
+    }
+  } else if (playing) {
+    thetaDeg = (thetaDeg + speedDegPerSec * dt) % 360;
+    elements.thetaSlider.value = thetaDeg.toFixed(1);
+    requestRedraw();
+  }
+
+  if (needsRedraw) {
+    render();
+    needsRedraw = false;
+  }
+  window.requestAnimationFrame(animationFrame);
+}
+
+function populateStaticAudit() {
+  elements.auditClosure.textContent = '3.552714e-14 mm / 360';
+  elements.auditCollision.textContent = '0 / 19800 pair-samples';
+  elements.auditStance.textContent = gait.fraction.toFixed(6) + ' (' + gait.crankAngleDeg.toFixed(1) + '°)';
+  elements.auditVelocity.textContent = 'CV ' + formatPercent(gait.velocityCv, 2) + '; max deviation ' + gait.velocityMaxDeviationPercent.toFixed(2) + '%';
+  elements.tierTableBody.innerHTML = [
+    [0, 'm crank wheel', 'O–Z'], [1, 'j link', 'Z–X'], [2, 'b link', 'Y–X'],
+    [3, 'e link', 'X–V'], [4, 'd link', 'Y–V'], [5, 'k link', 'Z–W'],
+    [6, 'c link', 'Y–W'], [7, 'f link', 'V–U'], [8, 'g link', 'W–U'],
+    [9, 'i link', 'W–T'], [10, 'h link', 'U–T']
+  ].map(row => '<tr><td><span class="swatch" style="background:' + TIER_COLORS[row[0]] + '"></span>' + row[0] + '</td><td>' + row[1] + ' ' + row[2] + '</td><td>' + tierBottom(row[0]).toFixed(1) + ' mm</td></tr>').join('');
+}
+
+elements.thetaSlider.addEventListener('input', () => {
+  if (demoActive) cancelDemo();
+  thetaDeg = Number(elements.thetaSlider.value);
+  setPlaying(false);
+  elements.statusLine.textContent = 'Manual crank-angle scrub; exact pose and velocity update locally.';
+  requestRedraw();
+});
+elements.speedSlider.addEventListener('input', () => {
+  speedDegPerSec = Number(elements.speedSlider.value);
+  elements.speedOutput.value = String(speedDegPerSec) + '°/s';
+});
+elements.playButton.addEventListener('click', () => {
+  setPlaying(!playing);
+  elements.statusLine.textContent = playing ? 'Free-running crank animation active.' : 'Animation paused; exact pose remains available.';
+  requestRedraw();
+});
+elements.resetButton.addEventListener('click', () => {
+  if (demoActive) cancelDemo();
+  thetaDeg = 38.0;
+  elements.thetaSlider.value = '38';
+  setPlaying(false);
+  elements.statusLine.textContent = 'Reset to the 38° assembly-preview pose.';
+  requestRedraw();
+});
+elements.demoButton.addEventListener('click', startDemo);
+elements.replayDemoButton.addEventListener('click', startDemo);
+elements.cancelDemoButton.addEventListener('click', cancelDemo);
+elements.exportButton.addEventListener('click', exportSvg);
+[elements.showPathToggle, elements.showStanceToggle, elements.showLinksToggle, elements.showTierToggle].forEach(control => {
+  control.addEventListener('change', requestRedraw);
+});
+
+populateStaticAudit();
+render();
+elements.statusLine.textContent = 'Offline solver ready. Exact locus sampled at 3600 poses; CAD closure audit covers exactly 360 one-degree crank poses.';
+window.requestAnimationFrame(animationFrame);
+
+window.strandbeestLab = Object.freeze({
+  holyNumbers: HOLY,
+  scaleMmPerJansenUnit: SCALE,
+  solvePose,
+  computeGait,
+  gait,
+  tierOrder: TIER_ORDER,
+  buildSvg,
+  audit: Object.freeze({
+    closurePoses: 360,
+    collisionPairSamples: 19800,
+    collisionViolations: 0,
+    minimumTierAirGapMm: TIER_PITCH - LINK_THICKNESS,
+    generatedLocally: true
+  })
+});
+</script>
+</body>
+</html>

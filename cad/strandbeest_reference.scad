@@ -28,24 +28,32 @@ link_thickness = 2.4;
 link_boss_r = 5.8;
 tier_pitch = 2.8;
 base_thickness = 4.0;
-base_to_tier0_gap = 0.6;
+// Tier 0 sits 2.4 mm above the stand so the crank pin's flange fits underneath.
+base_to_tier0_gap = 2.4;
 crank_wheel_r = 22.5;
 bed_x = 180;
 bed_y = 180;
 
-// Tier order used by the collision audit.  The crank wheel plus ten binary
-// bars occupy eleven unique horizontal motion-plane tiers.
+// The fixed pins are inserted from below, so each fixed pivot bore opens into a
+// counterbore in the stand's bottom face.  The flange seats inside the recess.
+counterbore_r = 4.6;
+counterbore_depth = 2.4;
+
+// Tier order used by the collision audit.  Bars may share a tier when the sweep
+// shows their paths stay clear.  Bars j and k both sweep across the crank axle,
+// so tier 1 holds bar d alone; bar k also sweeps across the fixed pivot Y, so it
+// sits in tier 5, above that pin and its crest.
 tier_crank_m = 0;
-tier_j = 1;
+tier_d = 1;
 tier_b = 2;
+tier_f = 2;
+tier_i = 2;
 tier_e = 3;
-tier_d = 4;
+tier_c = 3;
+tier_h = 3;
+tier_g = 4;
+tier_j = 4;
 tier_k = 5;
-tier_c = 6;
-tier_f = 7;
-tier_g = 8;
-tier_i = 9;
-tier_h = 10;
 
 function tier_bottom(tier) = base_thickness + base_to_tier0_gap + tier * tier_pitch;
 
@@ -146,6 +154,10 @@ module tabletop_stand() {
       cylinder(h=base_thickness + 0.1, d=bore_d, $fn=64);
     translate([origin_x - a, origin_y - l, -0.05])
       cylinder(h=base_thickness + 0.1, d=bore_d, $fn=64);
+    translate([origin_x, origin_y, -0.05])
+      cylinder(h=counterbore_depth + 0.05, r=counterbore_r, $fn=64);
+    translate([origin_x - a, origin_y - l, -0.05])
+      cylinder(h=counterbore_depth + 0.05, r=counterbore_r, $fn=64);
     translate([groove_xmin, groove_y - groove_width / 2.0, base_thickness - groove_depth])
       cube([groove_xmax - groove_xmin, groove_width, groove_depth + 0.1], center=false);
   }
@@ -195,38 +207,45 @@ module links_print_plate() {
   translate([94, 76, 0]) binary_link(g);
 }
 
-module slotted_pin(shaft_top=10.0) {
-  z_slot = shaft_top - 5.0;
-  z_top = shaft_top + 2.0;
+// One slotted snap pin sized for the stack it retains.  With the flange seated
+// the snap ramp starts at the stack's top face.  The pin ends at its crest and
+// is inserted from below with the flange last.  This mirrors the Python pin.
+module slotted_pin(stack_height=8.0) {
+  shaft_top = stack_height + 0.45;
+  z_top = shaft_top + 1.42;
+  z_slot = max(2.6, shaft_top - 5.0);
+  slot_width_deg = 30;
   difference() {
     union() {
-      cylinder(h=1.2, d=8.4, $fn=72);
+      cylinder(h=1.2, d=8.4, $fn=72);                                          // flange
       translate([0, 0, 1.2])
-        cylinder(h=max(0.1, z_slot - 1.2), d=pin_nominal_d, $fn=72);
+        cylinder(h=max(0.1, z_slot - 1.2), d=5.0, $fn=72);                     // plain shank
       translate([0, 0, z_slot])
-        cylinder(h=shaft_top - 0.6 - z_slot, d=pin_nominal_d, $fn=72);
+        cylinder(h=max(0.1, shaft_top - 0.6 - z_slot), d=5.0, $fn=72);         // shank beside the slots
       translate([0, 0, shaft_top - 0.6])
-        cylinder(h=0.25, d1=pin_nominal_d, d2=pin_nominal_d - 0.36, $fn=72);
+        cylinder(h=0.25, d1=5.0, d2=4.64, $fn=72);                             // taper to the neck
       translate([0, 0, shaft_top - 0.35])
-        cylinder(h=1.1, d=pin_nominal_d - 0.36, $fn=72);
+        cylinder(h=1.1, d=4.64, $fn=72);                                       // relief neck
       translate([0, 0, shaft_top + 0.75])
-        cylinder(h=0.67, d1=pin_nominal_d - 0.36, d2=pin_nominal_d + 0.90, $fn=72);
-      translate([0, 0, shaft_top + 1.42])
-        cylinder(h=0.18, d1=pin_nominal_d + 0.90, d2=pin_nominal_d - 0.30, $fn=72);
-      translate([0, 0, z_top - 0.4])
-        cylinder(h=0.4, d1=pin_nominal_d - 0.30, d2=pin_nominal_d - 1.40, $fn=72);
+        cylinder(h=0.67, d1=4.64, d2=5.9, $fn=72);                             // ramp up to the crest
     }
     translate([0, 0, z_slot - 1.4])
-      cylinder(h=z_top - z_slot + 1.5, r=0.9, $fn=48);
+      cylinder(h=z_top - z_slot + 1.5, r=0.9, $fn=48);                         // central relief bore
+    // Four 30-degree slots: a 15-degree half slot on each side of every quadrant.
     for (quadrant = [0:3]) {
-      rotate([0, 0, quadrant * 90])
-        translate([-0.2, -1.0, z_slot])
-          cube([5.0, 2.0, z_top - z_slot + 0.2], center=false);
-      rotate([0, 0, quadrant * 90 + 80])
-        translate([-0.2, -1.0, z_slot])
-          cube([5.0, 2.0, z_top - z_slot + 0.2], center=false);
+      translate([0, 0, z_slot])
+        rotate([0, 0, quadrant * 90]) slot_wedge(-slot_width_deg / 2, slot_width_deg, z_top - z_slot + 0.2);
     }
   }
+}
+
+// Pie wedge cut outward from the axis.  Its centre is already the relief bore.
+module slot_wedge(start_deg, span_deg, height_mm) {
+  r = 3.2;
+  linear_extrude(height=height_mm)
+    polygon([[0, 0],
+             [r * cos(start_deg), r * sin(start_deg)],
+             [r * cos(start_deg + span_deg), r * sin(start_deg + span_deg)]]);
 }
 
 module spacer_collar(height_mm) {
@@ -238,31 +257,31 @@ module spacer_collar(height_mm) {
 }
 
 module pins_print_plate() {
-  translate([12, 12, 0]) slotted_pin(10.0);   // fixed O axle
-  translate([24, 12, 0]) slotted_pin(25.0);   // fixed Y frame
-  translate([36, 12, 0]) slotted_pin(17.5);   // crank pin Z
-  translate([48, 12, 0]) slotted_pin(10.0);   // X
-  translate([60, 12, 0]) slotted_pin(15.0);   // W
-  translate([72, 12, 0]) slotted_pin(15.0);   // V
-  translate([84, 12, 0]) slotted_pin(12.0);   // U
-  translate([96, 12, 0]) slotted_pin(10.0);   // T
-  translate([108, 12, 0]) slotted_pin(15.0);  // spare long
-  translate([120, 12, 0]) slotted_pin(10.0);  // spare short
+  // One pin per joint, sized by its stack height, then four spares.
+  // Stack heights: O 6.4, Y 14.8, Z 16.4, X 8.0, W 10.8, V 8.0, U 8.0, T 5.2.
+  translate([12, 12, 0]) slotted_pin(6.4);    // fixed O axle
+  translate([24, 12, 0]) slotted_pin(14.8);   // fixed Y frame
+  translate([36, 12, 0]) slotted_pin(16.4);   // crank pin Z
+  translate([48, 12, 0]) slotted_pin(8.0);    // X
+  translate([60, 12, 0]) slotted_pin(10.8);   // W
+  translate([72, 12, 0]) slotted_pin(8.0);    // V
+  translate([84, 12, 0]) slotted_pin(8.0);    // U
+  translate([96, 12, 0]) slotted_pin(5.2);    // T
+  translate([108, 12, 0]) slotted_pin(5.2);   // spare, sized like T
+  translate([120, 12, 0]) slotted_pin(8.0);   // spare, sized like X, V, and U
+  translate([132, 12, 0]) slotted_pin(8.0);   // spare, sized like X, V, and U
+  translate([144, 12, 0]) slotted_pin(10.8);  // spare, sized like W
 
-  // Exact spacer assortment positions matching generate_strandbeest.py:
-  // ten 0.4 mm shims, five 3.2 mm spacers, and two each of the other sizes.
-  for (idx = [0:9]) translate([12 + idx * 12, 30, 0]) spacer_collar(0.4);
-  translate([132, 30, 0]) spacer_collar(3.2);
-  translate([144, 30, 0]) spacer_collar(3.2);
-  for (idx = [0:2]) translate([12 + idx * 12, 46, 0]) spacer_collar(3.2);
-  translate([48, 46, 0]) spacer_collar(6.0);
-  translate([60, 46, 0]) spacer_collar(6.0);
+  // Spacer assortment matching generate_strandbeest.py: sixteen 0.4 mm shims,
+  // and two each of the 8.8 mm, 5.2 mm and 2.4 mm collars.
+  for (idx = [0:11]) translate([12 + idx * 12, 30, 0]) spacer_collar(0.4);
+  for (idx = [0:3]) translate([12 + idx * 12, 46, 0]) spacer_collar(0.4);
+  translate([60, 46, 0]) spacer_collar(8.8);
   translate([72, 46, 0]) spacer_collar(8.8);
-  translate([84, 46, 0]) spacer_collar(8.8);
-  translate([96, 46, 0]) spacer_collar(6.2);
-  translate([108, 46, 0]) spacer_collar(6.2);
-  translate([120, 46, 0]) spacer_collar(0.6);
-  translate([132, 46, 0]) spacer_collar(0.6);
+  translate([84, 46, 0]) spacer_collar(5.2);
+  translate([96, 46, 0]) spacer_collar(5.2);
+  translate([108, 46, 0]) spacer_collar(2.4);
+  translate([120, 46, 0]) spacer_collar(2.4);
 }
 
 module crank_printable() {

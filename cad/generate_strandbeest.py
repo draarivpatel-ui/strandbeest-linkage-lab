@@ -44,6 +44,9 @@ SCALE_MM_PER_JANSEN_UNIT = 1.0
 JANSEN = dict((key, value * SCALE_MM_PER_JANSEN_UNIT) for key, value in JANSEN_HOLY_NUMBERS)
 FIXED_PIVOT_DISTANCE_MM = math.hypot(JANSEN['a'], JANSEN['l'])
 SOLVER_POSES = 360
+# Closure residuals are rounding noise, so the generator enforces this bound
+# and publishes it instead of a measured maximum.
+CLOSURE_RESIDUAL_BOUND_MM = 1.0e-12
 GAIT_SAMPLES = 3600
 ASSEMBLY_PREVIEW_THETA_DEG = 38.0
 
@@ -61,6 +64,30 @@ INSCRIBED_BORE_COMPENSATION = 1.0 / math.cos(math.pi / BORE_SEGMENTS)
 BORE_POLYGON_RADIUS_MM = IDEAL_BORE_RADIUS_MM * INSCRIBED_BORE_COMPENSATION
 SNAP_RIDGE_RADIUS_MM = 2.95
 
+# Snap-pin retention profile, measured from the flange's bottom face.  The
+# shaft ends in a relief neck, a 45-degree ramp rises from the neck to the snap
+# crest, and the pin ends at that crest.  Every pin is inserted from below with
+# its flange last, so no lead-in taper is modelled above the crest.  With the
+# flange seated against the bottom of its stack, the ramp starts exactly at the
+# top face of that stack, which leaves the whole crest exposed above it.
+PIN_FLANGE_RADIUS_MM = 4.2
+PIN_FLANGE_THICKNESS_MM = 1.2
+PIN_NECK_RADIUS_MM = 2.32
+PIN_RELIEF_BORE_RADIUS_MM = 0.9
+PIN_SLOT_WIDTH_DEG = 30.0
+PIN_FINGER_WIDTH_DEG = 60.0
+PIN_NECK_END_OFFSET_MM = 0.75
+PIN_CREST_OFFSET_MM = 1.42
+PIN_SEATED_RAMP_OFFSET_MM = PIN_FLANGE_THICKNESS_MM - PIN_NECK_END_OFFSET_MM
+# A pin that is not held up by its flange drops until its ramp bears on the
+# bore edge of the top face: the drop is the height at which the ramp reaches
+# the bore polygon's circumradius.
+PIN_RAMP_HEIGHT_MM = PIN_CREST_OFFSET_MM - PIN_NECK_END_OFFSET_MM
+PIN_MAX_DROP_MM = PIN_RAMP_HEIGHT_MM * (BORE_POLYGON_RADIUS_MM - PIN_NECK_RADIUS_MM) / (SNAP_RIDGE_RADIUS_MM - PIN_NECK_RADIUS_MM)
+PIN_MIN_STACK_HEIGHT_MM = 4.0
+SPACER_OUTER_RADIUS_MM = 4.05
+SPACER_INNER_RADIUS_MM = PIN_SHAFT_RADIUS_MM + 0.35
+
 LINK_THICKNESS_MM = 2.4
 LINK_BOSS_RADIUS_MM = 5.8
 LINK_CAP_SEGMENTS = 32
@@ -69,27 +96,42 @@ PIN_ANGULAR_SEGMENTS = 72
 CRANK_WHEEL_RADIUS_MM = 22.5
 CRANK_WHEEL_SEGMENTS = 96
 
-# Horizontal z-tier stack.  Every one of the eleven moving rigid bodies (the
-# crank wheel plus ten binary bars) receives a unique tier.  Adjacent tier
-# planes are separated by 2.8 mm, leaving a printable 0.40 mm air gap between
-# 2.4 mm thick bodies.  That 0.40 mm gap exceeds the required 0.30 mm FDM
-# clearance even when horizontal silhouettes overlap.
+# The two fixed pins are inserted from below, so each fixed pivot bore opens
+# into a counterbore in the stand's bottom face.  The flange of a seated or
+# hanging pin stays inside this recess and above the table plane.
+COUNTERBORE_RADIUS_MM = 4.6
+COUNTERBORE_DEPTH_MM = 2.4
+
+# Horizontal z-tier stack.  Adjacent tier planes are separated by 2.8 mm,
+# leaving a printable 0.40 mm air gap between 2.4 mm thick bodies.  Bars may
+# share a tier when the collision sweep shows that their paths never come
+# within the required clearance.  Two bars need special placement because of
+# the pins, which the sweep below models as well:
+#   * bars j and k both sweep straight across the crank axle O, so the crank
+#     axle pin's crest (which rises 0.67 mm above the crank wheel) must not
+#     share a tier with either of them: tier 1 holds bar d alone;
+#   * bar k sweeps across the fixed pivot Y, so it sits two tiers above the
+#     highest bar at Y and clear of that pin's crest.
+# The crank wheel is alone in tier 0, raised above the stand so that the crank
+# pin's flange fits underneath it.
 TIER_PITCH_MM = 2.8
-BASE_TO_TIER0_GAP_MM = 0.60
+BASE_TO_TIER0_GAP_MM = 2.4
 MINIMUM_REQUIRED_CLEARANCE_MM = 0.30
 TIER_ORDER = {
     'crank_wheel_m': 0,
-    'link_j_zx': 1,
+    'link_d_yv': 1,
     'link_b_yx': 2,
+    'link_f_vu': 2,
+    'link_i_wt': 2,
     'link_e_xv': 3,
-    'link_d_yv': 4,
+    'link_c_yw': 3,
+    'link_h_ut': 3,
+    'link_j_zx': 4,
+    'link_g_wu': 4,
     'link_k_zw': 5,
-    'link_c_yw': 6,
-    'link_f_vu': 7,
-    'link_g_wu': 8,
-    'link_i_wt': 9,
-    'link_h_ut': 10,
 }
+TIER_COUNT = max(TIER_ORDER.values()) + 1
+FIXED_JOINTS = ('O', 'Y')
 
 # The tabletop display stand is a flat horizontal plate in the demonstrator's
 # horizontal motion plane.  The mechanism origin O is placed so the complete
@@ -107,17 +149,31 @@ STANCE_GROOVE_MARGIN_MM = 5.0
 # offsets a and l locate frame pivot Y relative to crank axle O; the remaining
 # letters are moving bars, with m embodied by the crank wheel.
 BAR_DEFINITIONS = (
-    {'name': 'link_j_zx', 'letter': 'j', 'start': 'Z', 'end': 'X', 'tier': 1},
+    {'name': 'link_j_zx', 'letter': 'j', 'start': 'Z', 'end': 'X', 'tier': 4},
     {'name': 'link_b_yx', 'letter': 'b', 'start': 'Y', 'end': 'X', 'tier': 2},
     {'name': 'link_e_xv', 'letter': 'e', 'start': 'X', 'end': 'V', 'tier': 3},
-    {'name': 'link_d_yv', 'letter': 'd', 'start': 'Y', 'end': 'V', 'tier': 4},
+    {'name': 'link_d_yv', 'letter': 'd', 'start': 'Y', 'end': 'V', 'tier': 1},
     {'name': 'link_k_zw', 'letter': 'k', 'start': 'Z', 'end': 'W', 'tier': 5},
-    {'name': 'link_c_yw', 'letter': 'c', 'start': 'Y', 'end': 'W', 'tier': 6},
-    {'name': 'link_f_vu', 'letter': 'f', 'start': 'V', 'end': 'U', 'tier': 7},
-    {'name': 'link_g_wu', 'letter': 'g', 'start': 'W', 'end': 'U', 'tier': 8},
-    {'name': 'link_i_wt', 'letter': 'i', 'start': 'W', 'end': 'T', 'tier': 9},
-    {'name': 'link_h_ut', 'letter': 'h', 'start': 'U', 'end': 'T', 'tier': 10},
+    {'name': 'link_c_yw', 'letter': 'c', 'start': 'Y', 'end': 'W', 'tier': 3},
+    {'name': 'link_f_vu', 'letter': 'f', 'start': 'V', 'end': 'U', 'tier': 2},
+    {'name': 'link_g_wu', 'letter': 'g', 'start': 'W', 'end': 'U', 'tier': 4},
+    {'name': 'link_i_wt', 'letter': 'i', 'start': 'W', 'end': 'T', 'tier': 2},
+    {'name': 'link_h_ut', 'letter': 'h', 'start': 'U', 'end': 'T', 'tier': 3},
 )
+
+# One slotted snap pin per kinematic joint.  The stack each pin passes through
+# is derived from the tier table, so a pin is always sized for its joint.
+JOINT_PINS = (
+    {'joint': 'O', 'part': 'fixed_o_axle_pin', 'kind': 'fixed_o_axle', 'use': 'crank axle O through the stand counterbore and the crank wheel'},
+    {'joint': 'Y', 'part': 'fixed_y_frame_pin', 'kind': 'fixed_y_frame', 'use': 'fixed frame pivot Y through the stand counterbore and bars d, b, and c'},
+    {'joint': 'Z', 'part': 'crank_z_joint_pin', 'kind': 'crank_z_joint', 'use': 'crank pin Z joining the crank wheel and bars j and k'},
+    {'joint': 'X', 'part': 'x_joint_pin', 'kind': 'moving_joint_x', 'use': 'joint X joining bars b, e, and j'},
+    {'joint': 'W', 'part': 'w_joint_pin', 'kind': 'moving_joint_w', 'use': 'joint W joining bars i, c, g, and k'},
+    {'joint': 'V', 'part': 'v_joint_pin', 'kind': 'moving_joint_v', 'use': 'joint V joining bars d, f, and e'},
+    {'joint': 'U', 'part': 'u_joint_pin', 'kind': 'moving_joint_u', 'use': 'joint U joining bars f, h, and g'},
+    {'joint': 'T', 'part': 't_foot_pin', 'kind': 'foot_joint_t', 'use': 'foot tip joint T joining bars i and h'},
+)
+JOINT_NAMES = tuple(item['joint'] for item in JOINT_PINS)
 
 def signed_area(points):
     total = 0.0
@@ -150,7 +206,8 @@ def normal_for(a, b, c):
 # The planar triangulator below is a compact adaptation of the ear slicing
 # method popularized by the ISC-licensed mapbox earcut library.  It is included
 # here so the generator remains self-contained and uses only the Python standard
-# library.  The input loops produced above are clean, non-intersecting, and
+# library.  The required ISC notice is reproduced in the repository LICENSE
+# file.  The input loops produced above are clean, non-intersecting, and
 # oriented: outer CCW, holes clockwise.
 class TriNode(object):
     __slots__ = ('index', 'x', 'y', 'prev', 'next', 'steiner')
@@ -697,37 +754,44 @@ def add_side_wall_range(triangles, loop, z_bottom, z_top):
 # ---------------------------------------------------------------------------
 
 
-def slotted_pin_mesh(shaft_top, segments=PIN_ANGULAR_SEGMENTS):
-    """Build one slotted snap-fit pin as a single manifold shell.
+def slotted_pin_mesh(stack_height, segments=PIN_ANGULAR_SEGMENTS):
+    """Build one slotted snap-fit pin sized for a joint stack of a given height.
 
-    Four 70-degree flexure fingers are separated by four 20-degree axial slots.
-    The slots terminate in a horizontal floor inside the shaft and connect to a
-    central relief bore.  The cylindrical grid shares exact boundary edges, so
-    the solid is watertight without relying on overlapping Boolean shells.
+    Four flexure fingers are separated by four axial slots that terminate in a
+    horizontal floor inside the shaft and connect to a central relief bore.  The
+    cylindrical grid shares exact boundary edges, so the solid is watertight
+    without relying on overlapping Boolean shells.
 
     The coordinate system is print-oriented: the flange face lies at z=0 and
-    the shaft rises upward.  During assembly a pin may be flipped so its narrow
-    snap tip enters the bores first and the flange remains as the retaining cap.
+    the shaft rises upward.  The pin is sized so that, with the flange seated
+    against the bottom of a stack ``stack_height`` tall, the snap ramp starts at
+    the stack's top face and the whole crest stays exposed above it.
+
+    Every pin is inserted from below with its flange last, so the pin ends at
+    the crest and no lead-in taper is modelled above it.  The 30-degree slots
+    are 0.47 mm wide at the relief bore, wider than a 0.4 mm nozzle.
     """
     if segments % 36 != 0:
-        raise ValueError('pin angular segment count must align with the 10-degree slot grid')
-    if shaft_top < 10.0:
-        raise ValueError('shaft_top is too short for the snap-pin flexure profile')
-    z_slot = shaft_top - 5.0
+        raise ValueError('pin angular segment count must align with the 5-degree slot grid')
+    if stack_height < PIN_MIN_STACK_HEIGHT_MM:
+        raise ValueError('stack is too short for the snap-pin flexure profile')
+    shaft_top = stack_height + PIN_SEATED_RAMP_OFFSET_MM
+    z_top = shaft_top + PIN_CREST_OFFSET_MM
+    # Fingers are 5 mm long where the pin allows it; short pins keep a solid
+    # 1.4 mm floor above the flange and flex on shorter fingers instead.
+    z_slot = max(PIN_FLANGE_THICKNESS_MM + 1.4, shaft_top - 5.0)
     z_relief = z_slot - 1.4
-    z_top = shaft_top + 2.0
-    r_inner = 0.9
+    r_inner = PIN_RELIEF_BORE_RADIUS_MM
     r_shaft = PIN_SHAFT_RADIUS_MM
-    r_flange = 4.2
+    r_flange = PIN_FLANGE_RADIUS_MM
     profile = [
         (z_slot, r_shaft),
         (shaft_top - 0.6, r_shaft),
-        (shaft_top - 0.35, 2.32),
-        (shaft_top + 0.75, 2.32),
-        (shaft_top + 1.42, SNAP_RIDGE_RADIUS_MM),
-        (z_top - 0.4, 2.35),
-        (z_top, 1.8),
+        (shaft_top - 0.35, PIN_NECK_RADIUS_MM),
+        (shaft_top + PIN_NECK_END_OFFSET_MM, PIN_NECK_RADIUS_MM),
+        (z_top, SNAP_RIDGE_RADIUS_MM),
     ]
+    slot_half_deg = PIN_SLOT_WIDTH_DEG / 2.0
     units = []
     for index in range(segments):
         angle = TAU * index / segments
@@ -737,16 +801,17 @@ def slotted_pin_mesh(shaft_top, segments=PIN_ANGULAR_SEGMENTS):
         return (radius * units[index][0], radius * units[index][1], z)
 
     def material_segment(index):
-        # Segment index spans index -> index+1.  Each 90-degree quadrant has
-        # a 10-degree slot, a 70-degree finger, then another 10-degree slot.
+        # Segment index spans index -> index+1.  Each 90-degree quadrant has a
+        # 15-degree half slot, a 60-degree finger, then another 15-degree half
+        # slot, so the full slots run from one quadrant into the next.
         degrees = ((index + 0.5) * 360.0 / segments) % 90.0
-        return 10.0 <= degrees < 80.0
+        return slot_half_deg <= degrees < 90.0 - slot_half_deg
 
     def boundary_kind(index):
         degrees = (index * 360.0 / segments) % 90.0
-        if abs(degrees - 10.0) < 1.0e-8:
+        if abs(degrees - slot_half_deg) < 1.0e-8:
             return 'start'
-        if abs(degrees - 80.0) < 1.0e-8:
+        if abs(degrees - (90.0 - slot_half_deg)) < 1.0e-8:
             return 'end'
         return None
 
@@ -771,30 +836,31 @@ def slotted_pin_mesh(shaft_top, segments=PIN_ANGULAR_SEGMENTS):
         add_triangle(triangles, center_bottom, point(r_flange, 0.0, following), point(r_flange, 0.0, index))
 
     # Outer flange cylinder.
+    z_flange = PIN_FLANGE_THICKNESS_MM
     for index in range(segments):
         following = (index + 1) % segments
         p00 = point(r_flange, 0.0, index)
         p01 = point(r_flange, 0.0, following)
-        p10 = point(r_flange, 1.2, index)
-        p11 = point(r_flange, 1.2, following)
+        p10 = point(r_flange, z_flange, index)
+        p11 = point(r_flange, z_flange, following)
         add_triangle(triangles, p00, p01, p11)
         add_triangle(triangles, p00, p11, p10)
 
     # Exposed upward flange shoulder from the flange radius to the shank.
     for index in range(segments):
         following = (index + 1) % segments
-        inner_i = point(r_shaft, 1.2, index)
-        inner_j = point(r_shaft, 1.2, following)
-        outer_i = point(r_flange, 1.2, index)
-        outer_j = point(r_flange, 1.2, following)
+        inner_i = point(r_shaft, z_flange, index)
+        inner_j = point(r_shaft, z_flange, following)
+        outer_i = point(r_flange, z_flange, index)
+        outer_j = point(r_flange, z_flange, following)
         add_triangle(triangles, inner_i, outer_i, outer_j)
         add_triangle(triangles, inner_i, outer_j, inner_j)
 
     # Full cylindrical precision shank below the slot floor.
     for index in range(segments):
         following = (index + 1) % segments
-        p00 = point(r_shaft, 1.2, index)
-        p01 = point(r_shaft, 1.2, following)
+        p00 = point(r_shaft, z_flange, index)
+        p01 = point(r_shaft, z_flange, following)
         p10 = point(r_shaft, z_slot, index)
         p11 = point(r_shaft, z_slot, following)
         add_triangle(triangles, p00, p01, p11)
@@ -898,15 +964,21 @@ def slotted_pin_mesh(shaft_top, segments=PIN_ANGULAR_SEGMENTS):
 
     return {
         'triangles': triangles,
+        'stack_height_mm': stack_height,
         'shaft_top_z_mm': shaft_top,
         'overall_height_mm': z_top,
+        'flange_thickness_mm': PIN_FLANGE_THICKNESS_MM,
+        'flange_diameter_mm': 2.0 * PIN_FLANGE_RADIUS_MM,
         'slot_floor_z_mm': z_slot,
         'relief_floor_z_mm': z_relief,
+        'finger_length_mm': z_top - z_slot,
         'central_relief_bore_diameter_mm': r_inner * 2.0,
         'snap_ridge_max_diameter_mm': SNAP_RIDGE_RADIUS_MM * 2.0,
         'slot_count': 4,
-        'slot_width_deg': 20.0,
-        'finger_width_deg': 70.0,
+        'slot_width_deg': PIN_SLOT_WIDTH_DEG,
+        'finger_width_deg': PIN_FINGER_WIDTH_DEG,
+        'slot_width_at_relief_bore_mm': 2.0 * r_inner * math.sin(math.radians(PIN_SLOT_WIDTH_DEG) / 2.0),
+        'tip_wall_mm': SNAP_RIDGE_RADIUS_MM - r_inner,
     }
 
 
@@ -1233,6 +1305,7 @@ def mechanism_bodies(pose):
             'joints': frozenset(('O', 'Z')),
             'length_mm': JANSEN['m'],
             'horizontal_radius_mm': CRANK_WHEEL_RADIUS_MM,
+            'kind': 'disk',
             'shape': 'crank disk conservatively bounded by its outer radius',
         }
     }
@@ -1244,6 +1317,7 @@ def mechanism_bodies(pose):
             'joints': frozenset((definition['start'], definition['end'])),
             'length_mm': JANSEN[letter],
             'horizontal_radius_mm': LINK_BOSS_RADIUS_MM,
+            'kind': 'capsule',
             'shape': 'conservative capsule around the exact pin-center segment',
         }
     return bodies
@@ -1287,36 +1361,262 @@ def segment_distance_2d(a, b, c, d):
     )
 
 
+def body_point_clearance(body, point_xy):
+    """Horizontal clearance from a point to a body's conservative footprint."""
+    if body['kind'] == 'disk':
+        return distance_2d(point_xy, body['start']) - body['horizontal_radius_mm']
+    return point_segment_distance_2d(point_xy, body['start'], body['end']) - body['horizontal_radius_mm']
+
+
+def joint_bodies(joint):
+    """Names of the moving bodies that carry a bore at this joint."""
+    names = []
+    if joint in ('O', 'Z'):
+        names.append('crank_wheel_m')
+    for definition in BAR_DEFINITIONS:
+        if joint in (definition['start'], definition['end']):
+            names.append(definition['name'])
+    if not names:
+        raise ValueError('unknown joint ' + joint)
+    return names
+
+
+def joint_stacks():
+    """Describe the stack of parts that each joint's pin passes through."""
+    stacks = {}
+    for joint in JOINT_NAMES:
+        names = joint_bodies(joint)
+        tiers = sorted(TIER_ORDER[name] for name in names)
+        if len(set(tiers)) != len(tiers):
+            raise AssertionError('two bodies share a tier at joint ' + joint)
+        fixed = joint in FIXED_JOINTS
+        block_bottom = tier_bottom_z(tiers[0])
+        block_top = tier_top_z(tiers[-1])
+        stacks[joint] = {
+            'joint': joint,
+            'bodies': names,
+            'tiers': tiers,
+            'fixed': fixed,
+            'block_bottom_z_mm': block_bottom,
+            'block_top_z_mm': block_top,
+            # A fixed pin's flange seats against the ceiling of its counterbore.
+            'stack_bottom_z_mm': COUNTERBORE_DEPTH_MM if fixed else block_bottom,
+            'stack_height_mm': block_top - (COUNTERBORE_DEPTH_MM if fixed else block_bottom),
+        }
+    return stacks
+
+
+def pin_envelope(stack):
+    """Coaxial cylinders that bound a joint's pin in both of its seating states.
+
+    A pin rests either with its flange seated, its highest position, or hanging
+    on its snap ramp against the top face of the stack, its lowest position,
+    which is lower by ``PIN_MAX_DROP_MM``.  The returned cylinders cover both
+    positions at once, so a clearance against the envelope holds for either.
+    """
+    stack_bottom = stack['stack_bottom_z_mm']
+    stack_top = stack['block_top_z_mm']
+    return [
+        {
+            'part': 'flange',
+            'radius_mm': PIN_FLANGE_RADIUS_MM,
+            'z_bottom_mm': stack_bottom - PIN_FLANGE_THICKNESS_MM - PIN_MAX_DROP_MM,
+            'z_top_mm': stack_bottom,
+        },
+        {
+            'part': 'shaft',
+            'radius_mm': PIN_SHAFT_RADIUS_MM,
+            'z_bottom_mm': stack_bottom - PIN_MAX_DROP_MM,
+            'z_top_mm': stack_top - PIN_MAX_DROP_MM,
+        },
+        {
+            'part': 'snap_crest',
+            'radius_mm': SNAP_RIDGE_RADIUS_MM,
+            'z_bottom_mm': stack_top - PIN_MAX_DROP_MM,
+            'z_top_mm': stack_top + PIN_RAMP_HEIGHT_MM,
+        },
+    ]
+
+
+EMPTY_TIER_WORDS = {1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine'}
+
+
+def joint_spacers(stack):
+    """Spacer collars that fill the tier gaps which a joint's pin crosses."""
+    parts = []
+    tiers = stack['tiers']
+    if stack['fixed']:
+        parts.append({
+            'kind': 'fixed_%s_base_spacer' % stack['joint'].lower(),
+            'empty_tiers': tiers[0],
+            'z_bottom_mm': BASE_THICKNESS_MM,
+            'z_top_mm': tier_bottom_z(tiers[0]),
+        })
+    for lower, upper in zip(tiers, tiers[1:]):
+        empty = upper - lower - 1
+        parts.append({
+            'kind': 'tier_gap_shim' if empty == 0 else '%s_empty_pitch_spacer' % EMPTY_TIER_WORDS[empty],
+            'empty_tiers': empty,
+            'z_bottom_mm': tier_top_z(lower),
+            'z_top_mm': tier_bottom_z(upper),
+        })
+    for part in parts:
+        part['height_mm'] = part['z_top_mm'] - part['z_bottom_mm']
+        part['outer_radius_mm'] = SPACER_OUTER_RADIUS_MM
+        part['inner_radius_mm'] = SPACER_INNER_RADIUS_MM
+    return parts
+
+
+def spacer_requirements():
+    """Number of spacers of each kind that the documented assembly needs."""
+    totals = {}
+    heights = {}
+    for stack in joint_stacks().values():
+        for part in joint_spacers(stack):
+            totals[part['kind']] = totals.get(part['kind'], 0) + 1
+            heights[part['kind']] = part['height_mm']
+    return totals, heights
+
+
+def pin_fit_audit():
+    """Compare every pin's profile with the stack it must retain.
+
+    A pin retains its stack when its snap crest stays exposed above the stack's
+    top face in both seating positions, and it cannot tip the stand when its
+    flange, even in the lowest position, stays clear of the table plane or of
+    the stand's top face.
+    """
+    rows = []
+    for stack in joint_stacks().values():
+        joint = stack['joint']
+        mesh = slotted_pin_mesh(stack['stack_height_mm'])
+        stack_bottom = stack['stack_bottom_z_mm']
+        lowest_flange_z = stack_bottom - PIN_FLANGE_THICKNESS_MM - PIN_MAX_DROP_MM
+        seated_exposure = PIN_RAMP_HEIGHT_MM
+        hanging_exposure = PIN_RAMP_HEIGHT_MM - PIN_MAX_DROP_MM
+        floor_z = 0.0 if stack['fixed'] else BASE_THICKNESS_MM
+        counterbore_clearance = COUNTERBORE_RADIUS_MM - PIN_FLANGE_RADIUS_MM if stack['fixed'] else None
+        row = {
+            'joint': joint,
+            'bodies': stack['bodies'],
+            'tiers': stack['tiers'],
+            'fixed': stack['fixed'],
+            'stack_height_mm': stack['stack_height_mm'],
+            'pin_overall_height_mm': mesh['overall_height_mm'],
+            'finger_length_mm': mesh['finger_length_mm'],
+            'seated_flange_z_mm': [stack_bottom - PIN_FLANGE_THICKNESS_MM, stack_bottom],
+            'hanging_flange_z_mm': [lowest_flange_z, stack_bottom - PIN_MAX_DROP_MM],
+            'seated_crest_exposure_mm': seated_exposure,
+            'hanging_crest_exposure_mm': hanging_exposure,
+            'lowest_flange_z_mm': lowest_flange_z,
+            'clearance_below_lowest_flange_mm': lowest_flange_z - floor_z,
+            'counterbore_radial_clearance_mm': counterbore_clearance,
+            'retains_stack': hanging_exposure > 0.0 and seated_exposure > 0.0,
+        }
+        if not row['retains_stack']:
+            raise AssertionError('pin at joint %s does not retain its stack' % joint)
+        if row['clearance_below_lowest_flange_mm'] < MINIMUM_REQUIRED_CLEARANCE_MM:
+            raise AssertionError('flange at joint %s can reach the surface below the stand' % joint)
+        if counterbore_clearance is not None and counterbore_clearance < MINIMUM_REQUIRED_CLEARANCE_MM:
+            raise AssertionError('flange at joint %s does not fit its counterbore' % joint)
+        rows.append(row)
+    return {
+        'joints': rows,
+        'pin_max_drop_mm': PIN_MAX_DROP_MM,
+        'seating_states': 'seated: flange pressed against the bottom of the stack; hanging: pin dropped until its snap ramp bears on the bore edge of the stack top',
+        'retention_rule': 'the snap crest must stay exposed above the stack top in both seating states',
+        'flange_rule': 'the lowest flange position must keep the required clearance from the table plane (fixed pins) or the stand top face (moving pins)',
+    }
+
+
 def collision_audit(sample_count=SOLVER_POSES):
-    """Audit conservative rigid-body clearances at exactly 360 crank poses.
+    """Audit conservative clearances at exactly 360 crank poses.
 
     Bars are treated as solid capsules of the full boss radius even though bore
-    material is removed; the crank is treated as its full outer disk.  Thus all
-    horizontal overlaps are intentionally over-counted.  Because all eleven
-    moving bodies occupy unique z tiers, every horizontal overlap is still
-    separated by at least the 0.40 mm adjacent-tier air gap.
+    material is removed, and the crank as its full outer disk, so horizontal
+    overlaps between moving bodies are intentionally over-counted.  Bodies that
+    overlap horizontally must be separated vertically by at least the required
+    clearance.
+
+    The same sweep also models every fastener: each joint's pin flange, shaft
+    and snap crest, in both seating positions at once, and every spacer collar
+    that fills a tier gap.  A fastener part collides with a moving body when
+    their z ranges overlap and the joint lies within the part's radius of the
+    body's footprint.  A pin inside the bore of a body it joins is an
+    intentional coaxial fit: there the bore clearance itself is checked.
     """
-    tiers = [TIER_ORDER[name] for name in sorted(TIER_ORDER)]
-    if len(set(tiers)) != len(tiers):
-        raise AssertionError('z-tier assignments are not unique')
-    if sorted(tiers) != list(range(11)):
-        raise AssertionError('moving-body tiers must be exactly 0 through 10')
+    for definition in BAR_DEFINITIONS:
+        if TIER_ORDER[definition['name']] != definition['tier']:
+            raise AssertionError('tier table disagrees with the bar definitions for ' + definition['name'])
+    occupied = sorted(TIER_ORDER.values())
+    if occupied[0] != 0 or occupied[-1] != TIER_COUNT - 1:
+        raise AssertionError('moving-body tiers must be exactly 0 through %d' % (TIER_COUNT - 1))
+    if [name for name, tier in TIER_ORDER.items() if tier == 0] != ['crank_wheel_m']:
+        raise AssertionError('the crank wheel must be alone in tier 0')
     adjacent_gap = TIER_PITCH_MM - LINK_THICKNESS_MM
     if adjacent_gap < MINIMUM_REQUIRED_CLEARANCE_MM:
         raise AssertionError('adjacent tier air gap is below the required FDM clearance')
+    if tier_bottom_z(0) - BASE_THICKNESS_MM < PIN_FLANGE_THICKNESS_MM + PIN_MAX_DROP_MM + MINIMUM_REQUIRED_CLEARANCE_MM:
+        raise AssertionError('tier 0 is too low for the crank pin flange underneath the crank wheel')
+    if COUNTERBORE_DEPTH_MM < PIN_FLANGE_THICKNESS_MM + PIN_MAX_DROP_MM + MINIMUM_REQUIRED_CLEARANCE_MM:
+        raise AssertionError('counterbore is too shallow to keep the fixed pin flanges off the table')
+
+    stacks = joint_stacks()
+    envelopes = dict((joint, pin_envelope(stack)) for joint, stack in stacks.items())
+    spacers = dict((joint, joint_spacers(stack)) for joint, stack in stacks.items())
+    categories = ('body_vs_stand', 'body_vs_body', 'fastener_vs_stand', 'fastener_vs_body', 'pin_vs_pin')
+    violations = dict((category, 0) for category in categories)
+    violation_pairs = {}
+    examples = []
 
     pair_sample_count = 0
+    stand_check_count = 0
+    fastener_check_count = 0
     connected_overlap_pair_samples = 0
     unconnected_overlap_pair_samples = 0
-    collision_violations = []
     minimum_vertical_gap = float('inf')
     minimum_horizontal_clearance = float('inf')
     minimum_clearance_lower_bound = float('inf')
+    minimum_fastener_clearance_lower_bound = float('inf')
     maximum_horizontal_overlap = 0.0
+    bore_apothem_mm = BORE_POLYGON_RADIUS_MM * math.cos(math.pi / BORE_SEGMENTS)
+
+    def note_example(category, vertical_gap, horizontal_clearance, description):
+        if len(examples) < 5:
+            examples.append({
+                'category': category,
+                'vertical_gap_mm': vertical_gap,
+                'horizontal_clearance_mm': horizontal_clearance,
+                'detail': description,
+            })
+
+    def violates(vertical_gap, horizontal_clearance):
+        return (vertical_gap < MINIMUM_REQUIRED_CLEARANCE_MM
+                and horizontal_clearance < MINIMUM_REQUIRED_CLEARANCE_MM)
+
+    def record(category, vertical_gap, horizontal_clearance, description, pair=None):
+        """Count one fastener clearance sample and file it when both gaps are too small."""
+        nonlocal fastener_check_count, minimum_fastener_clearance_lower_bound
+        fastener_check_count += 1
+        lower_bound = math.hypot(max(0.0, horizontal_clearance), max(0.0, vertical_gap))
+        minimum_fastener_clearance_lower_bound = min(minimum_fastener_clearance_lower_bound, lower_bound)
+        if violates(vertical_gap, horizontal_clearance):
+            violations[category] += 1
+            violation_pairs[pair or description] = violation_pairs.get(pair or description, 0) + 1
+            note_example(category, vertical_gap, horizontal_clearance, description)
 
     for theta_deg in range(sample_count):
         pose = jansen_pose(theta_deg)
         bodies = mechanism_bodies(pose)
+
+        # Moving bodies above the tabletop stand.
+        for name in sorted(bodies):
+            stand_check_count += 1
+            gap = tier_bottom_z(TIER_ORDER[name]) - BASE_THICKNESS_MM
+            if violates(gap, 0.0):
+                violations['body_vs_stand'] += 1
+                note_example('body_vs_stand', gap, 0.0, '%s above the stand at theta %d' % (name, theta_deg))
+
         for first_name, second_name in itertools.combinations(sorted(bodies), 2):
             first = bodies[first_name]
             second = bodies[second_name]
@@ -1335,22 +1635,86 @@ def collision_audit(sample_count=SOLVER_POSES):
                     connected_overlap_pair_samples += 1
                 else:
                     unconnected_overlap_pair_samples += 1
-            if (vertical_gap < MINIMUM_REQUIRED_CLEARANCE_MM
-                    and horizontal_clearance < MINIMUM_REQUIRED_CLEARANCE_MM):
-                collision_violations.append({
-                    'theta_deg': float(theta_deg),
-                    'first': first_name,
-                    'second': second_name,
-                    'vertical_gap_mm': vertical_gap,
-                    'horizontal_clearance_mm': horizontal_clearance,
-                })
+            if violates(vertical_gap, horizontal_clearance):
+                violations['body_vs_body'] += 1
+                if len(examples) < 5:
+                    examples.append({
+                        'category': 'body_vs_body',
+                        'theta_deg': float(theta_deg),
+                        'first': first_name,
+                        'second': second_name,
+                        'vertical_gap_mm': vertical_gap,
+                        'horizontal_clearance_mm': horizontal_clearance,
+                    })
 
+        # Fasteners: pin flanges, shafts, snap crests, and spacer collars.
+        for joint in JOINT_NAMES:
+            stack = stacks[joint]
+            joint_xy = pose[joint]
+            for part in envelopes[joint] + spacers[joint]:
+                is_pin_part = 'part' in part
+                radius = part['radius_mm'] if is_pin_part else part['outer_radius_mm']
+                label = '%s pin %s' % (joint, part['part']) if is_pin_part else '%s %s' % (joint, part['kind'])
+
+                if is_pin_part and part['part'] == 'flange' and stack['fixed']:
+                    # A fixed flange lives in its counterbore: it must stay above
+                    # the table plane and inside the pocket wall.
+                    record('fastener_vs_stand', part['z_bottom_mm'], COUNTERBORE_RADIUS_MM - radius,
+                           label + ' above the table plane inside its counterbore')
+                    # Its seated top face is the designed seat on the pocket
+                    # ceiling, so it must not reach into the stand above that.
+                    if part['z_top_mm'] > COUNTERBORE_DEPTH_MM + 1.0e-9:
+                        fastener_check_count += 1
+                        violations['fastener_vs_stand'] += 1
+                        note_example('fastener_vs_stand', COUNTERBORE_DEPTH_MM - part['z_top_mm'],
+                                     COUNTERBORE_RADIUS_MM - radius,
+                                     label + ' reaches into the stand above its counterbore')
+                elif is_pin_part and part['part'] == 'shaft' and stack['fixed']:
+                    # The fixed shaft runs through the stand bore.
+                    record('fastener_vs_stand', 0.0, bore_apothem_mm - radius,
+                           label + ' running in the stand bore')
+                elif is_pin_part:
+                    record('fastener_vs_stand', part['z_bottom_mm'] - BASE_THICKNESS_MM, 0.0,
+                           label + ' above the stand top face')
+                # A spacer collar either rests on the stand top or sits inside
+                # the tier block, so it needs no separate stand check.
+
+                for name in sorted(bodies):
+                    if name in stack['bodies']:
+                        continue
+                    body_bottom = tier_bottom_z(TIER_ORDER[name])
+                    body_top = tier_top_z(TIER_ORDER[name])
+                    vertical_gap = max(part['z_bottom_mm'] - body_top, body_bottom - part['z_top_mm'])
+                    horizontal_clearance = body_point_clearance(bodies[name], joint_xy) - radius
+                    record('fastener_vs_body', vertical_gap, horizontal_clearance,
+                           '%s against %s at theta %d' % (label, name, theta_deg),
+                           pair='%s against %s' % (label, name))
+
+        for first_joint, second_joint in itertools.combinations(JOINT_NAMES, 2):
+            for first_part in envelopes[first_joint]:
+                for second_part in envelopes[second_joint]:
+                    overlap = (min(first_part['z_top_mm'], second_part['z_top_mm'])
+                               - max(first_part['z_bottom_mm'], second_part['z_bottom_mm']))
+                    if overlap <= 0.0:
+                        continue
+                    horizontal_clearance = (distance_2d(pose[first_joint], pose[second_joint])
+                                            - first_part['radius_mm'] - second_part['radius_mm'])
+                    record('pin_vs_pin', 0.0, horizontal_clearance,
+                           '%s pin %s against %s pin %s' % (
+                               first_joint, first_part['part'], second_joint, second_part['part']))
+
+    total_violations = sum(violations.values())
     return {
         'sample_count': sample_count,
         'theta_values_deg': 'exactly 0 through 359 in one-degree steps',
         'pair_sample_count': pair_sample_count,
-        'model': 'conservative capsule/disk extrusions; pivot bores treated as solid for overlap detection',
+        'stand_check_count': stand_check_count,
+        'fastener_check_count': fastener_check_count,
+        'model': 'conservative capsule/disk extrusions; pivot bores treated as solid for overlap detection; pins, flanges, snap crests and spacer collars swept in both seating positions',
         'tier_order': dict(TIER_ORDER),
+        'tier_count': TIER_COUNT,
+        'tier_occupants': dict((tier, sorted(name for name, item in TIER_ORDER.items() if item == tier))
+                               for tier in range(TIER_COUNT)),
         'link_thickness_mm': LINK_THICKNESS_MM,
         'tier_pitch_mm': TIER_PITCH_MM,
         'tier0_bottom_z_mm': tier_bottom_z(0),
@@ -1361,11 +1725,14 @@ def collision_audit(sample_count=SOLVER_POSES):
         'minimum_horizontal_clearance_mm': minimum_horizontal_clearance,
         'maximum_horizontal_overlap_mm': maximum_horizontal_overlap,
         'minimum_clearance_lower_bound_mm': minimum_clearance_lower_bound,
+        'minimum_fastener_clearance_lower_bound_mm': minimum_fastener_clearance_lower_bound,
         'connected_overlap_pair_samples': connected_overlap_pair_samples,
         'unconnected_overlap_pair_samples': unconnected_overlap_pair_samples,
-        'collision_violations': len(collision_violations),
-        'collision_violation_examples': collision_violations[:5],
-        'fastener_note': 'snap pins and spacer collars are intentional coaxial fasteners and are not counted as unintended collisions',
+        'collision_violations': total_violations,
+        'collision_violations_by_category': violations,
+        'collision_violation_pairs': dict(sorted(violation_pairs.items())),
+        'collision_violation_examples': examples,
+        'fastener_note': 'a pin inside the bore of a body it joins is an intentional coaxial fit, so the bore clearance is checked instead of counting a collision; every other pin, flange, crest and spacer overlap is counted',
     }
 
 
@@ -1453,6 +1820,38 @@ def stance_groove_geometry(gait):
     }
 
 
+def add_annulus(triangles, outer_ccw, inner_cw, z, upward):
+    """Flat ring between an outer counter-clockwise loop and an inner clockwise loop.
+
+    Both loops must have the same segment count and start angle.  The ring
+    reuses the exact loop vertices, so its edges pair with the faces and walls
+    that share those loops.
+    """
+    count = len(outer_ccw)
+    if len(inner_cw) != count:
+        raise ValueError('annulus loops must have the same segment count')
+
+    def ring_point(loop, index):
+        return (loop[index][0], loop[index][1], z)
+
+    for index in range(count):
+        following = (index + 1) % count
+        # The inner loop runs clockwise, so the vertex at the outer vertex's
+        # angle sits at the mirrored index.
+        inner_index = (-index) % count
+        inner_following = (-following) % count
+        outer_a = ring_point(outer_ccw, index)
+        outer_b = ring_point(outer_ccw, following)
+        inner_a = ring_point(inner_cw, inner_index)
+        inner_b = ring_point(inner_cw, inner_following)
+        if upward:
+            add_triangle(triangles, outer_a, outer_b, inner_b)
+            add_triangle(triangles, outer_a, inner_b, inner_a)
+        else:
+            add_triangle(triangles, outer_a, inner_b, outer_b)
+            add_triangle(triangles, outer_a, inner_a, inner_b)
+
+
 def build_baseplate(gait):
     """Build the flat tabletop display stand with pivot bores and stride datum.
 
@@ -1460,6 +1859,11 @@ def build_baseplate(gait):
     rail, so no base feature intersects the horizontal swept envelopes of the
     moving links.  Its pocket uses shared triangulated boundaries and remains
     part of the same watertight shell.
+
+    Each fixed pivot bore opens into a counterbore in the bottom face.  The
+    fixed pins are inserted from below, and their flanges seat inside these
+    recesses, so the stand rests on its own bottom face instead of on the pin
+    flanges.
     """
     outer = rounded_rectangle(BASE_WIDTH_MM, BASE_HEIGHT_MM, BASE_CORNER_RADIUS_MM, corner_segments=10)
     origin_o = ORIGIN_O_ON_PLATE
@@ -1468,13 +1872,18 @@ def build_baseplate(gait):
         compensated_hole(origin_o),
         compensated_hole(pivot_y),
     ]
+    counterbore_loops = [
+        circle_outline(center, COUNTERBORE_RADIUS_MM, segments=BORE_SEGMENTS)
+        for center in (origin_o, pivot_y)
+    ]
     groove = stance_groove_geometry(gait)
     groove_loop_ccw = groove['loop_ccw']
     if signed_area(groove_loop_ccw) <= 0.0:
         raise AssertionError('stance groove loop orientation is invalid')
     groove_loop_cw = list(reversed(groove_loop_ccw))
 
-    bottom_points, bottom_surface, bottom_area = triangulate_face_with_holes(outer, holes)
+    bottom_holes = [{'points': list(reversed(loop))} for loop in counterbore_loops]
+    bottom_points, bottom_surface, bottom_area = triangulate_face_with_holes(outer, bottom_holes)
     top_holes = holes + [{'points': groove_loop_cw}]
     top_points, top_surface, top_area = triangulate_face_with_holes(outer, top_holes)
 
@@ -1482,8 +1891,14 @@ def build_baseplate(gait):
     add_planar_face(triangles, bottom_points, bottom_surface, 0.0, upward=False)
     add_planar_face(triangles, top_points, top_surface, BASE_THICKNESS_MM, upward=True)
     add_side_wall_range(triangles, outer, 0.0, BASE_THICKNESS_MM)
-    for hole in holes:
-        add_side_wall_range(triangles, hole['points'], 0.0, BASE_THICKNESS_MM)
+    for index, hole in enumerate(holes):
+        counterbore_ccw = counterbore_loops[index]
+        # Counterbore wall from the bottom face up to the pocket ceiling.
+        add_side_wall_range(triangles, list(reversed(counterbore_ccw)), 0.0, COUNTERBORE_DEPTH_MM)
+        # Pocket ceiling, facing down into the recess.
+        add_annulus(triangles, counterbore_ccw, hole['points'], COUNTERBORE_DEPTH_MM, upward=False)
+        # Pivot bore from the pocket ceiling to the top face.
+        add_side_wall_range(triangles, hole['points'], COUNTERBORE_DEPTH_MM, BASE_THICKNESS_MM)
 
     groove_floor_z = BASE_THICKNESS_MM - STANCE_GROOVE_DEPTH_MM
     add_side_wall_range(triangles, groove_loop_cw, groove_floor_z, BASE_THICKNESS_MM)
@@ -1498,6 +1913,18 @@ def build_baseplate(gait):
         'crank_axle_O_center_mm': origin_o,
         'fixed_pivot_Y_center_mm': pivot_y,
         'fixed_pivot_OY_distance_mm': distance_2d(origin_o, pivot_y),
+        'counterbores': [
+            {
+                'joint': joint,
+                'center_mm': center,
+                'radius_mm': COUNTERBORE_RADIUS_MM,
+                'depth_mm': COUNTERBORE_DEPTH_MM,
+                'face': 'bottom face, open toward the print bed',
+                'flange_radial_clearance_mm': COUNTERBORE_RADIUS_MM - PIN_FLANGE_RADIUS_MM,
+                'lowest_flange_z_mm': COUNTERBORE_DEPTH_MM - PIN_FLANGE_THICKNESS_MM - PIN_MAX_DROP_MM,
+            }
+            for joint, center in (('O', origin_o), ('Y', pivot_y))
+        ],
         'stance_groove': {
             'x_min_mm': groove['x_min'],
             'x_max_mm': groove['x_max'],
@@ -1615,36 +2042,61 @@ def build_crank_wheel_printable():
     return triangles, metadata
 
 
+SPACER_USE = {
+    'tier_gap_shim': 'shim between two bars in adjacent tiers at one joint',
+    'fixed_o_base_spacer': 'collar from the stand top face up to the crank wheel at the crank axle',
+    'fixed_y_base_spacer': 'collar from the stand top face up to the lowest bar at the fixed frame pivot',
+}
+
+
+def spacer_use(kind):
+    if kind in SPACER_USE:
+        return SPACER_USE[kind]
+    words = kind.replace('_empty_pitch_spacer', '')
+    return 'collar where a joint skips %s empty tier%s' % (words, '' if words == 'one' else 's')
+
+
 def build_pins_print_plate():
+    """Lay out one stack-sized pin per joint, spare pins, and every spacer collar."""
+    stacks = joint_stacks()
+    joint_for_kind = dict((item['kind'], item['joint']) for item in JOINT_PINS)
+    spare_pins = (
+        {'part': 'spare_short_pin', 'kind': 'foot_joint_t', 'use': 'spare pin sized like the joint T pin'},
+        {'part': 'spare_medium_pin_1', 'kind': 'moving_joint_x', 'use': 'spare pin sized like the joint X, V, and U pins'},
+        {'part': 'spare_medium_pin_2', 'kind': 'moving_joint_x', 'use': 'spare pin sized like the joint X, V, and U pins'},
+        {'part': 'spare_long_pin', 'kind': 'moving_joint_w', 'use': 'spare pin sized like the joint W pin'},
+    )
     plans = [
-        {'part': 'fixed_o_axle_pin', 'kind': 'fixed_o_axle', 'shaft_top_mm': 10.0, 'x': 12.0, 'y': 12.0, 'use': 'crank axle O through base and tier 0'},
-        {'part': 'fixed_y_frame_pin', 'kind': 'fixed_y_frame', 'shaft_top_mm': 25.0, 'x': 24.0, 'y': 12.0, 'use': 'fixed frame pivot Y through base plus tiers 2, 4, and 6'},
-        {'part': 'crank_z_joint_pin', 'kind': 'crank_z_joint', 'shaft_top_mm': 17.5, 'x': 36.0, 'y': 12.0, 'use': 'crank pin Z joining wheel, j, and k'},
-        {'part': 'x_joint_pin', 'kind': 'moving_joint_x', 'shaft_top_mm': 10.0, 'x': 48.0, 'y': 12.0, 'use': 'joint X joining j, b, and e'},
-        {'part': 'w_joint_pin', 'kind': 'moving_joint_w', 'shaft_top_mm': 15.0, 'x': 60.0, 'y': 12.0, 'use': 'joint W joining k, c, g, and i'},
-        {'part': 'v_joint_pin', 'kind': 'moving_joint_v', 'shaft_top_mm': 15.0, 'x': 72.0, 'y': 12.0, 'use': 'joint V joining d, e, and f'},
-        {'part': 'u_joint_pin', 'kind': 'moving_joint_u', 'shaft_top_mm': 12.0, 'x': 84.0, 'y': 12.0, 'use': 'joint U joining f, g, and h'},
-        {'part': 't_foot_pin', 'kind': 'foot_joint_t', 'shaft_top_mm': 10.0, 'x': 96.0, 'y': 12.0, 'use': 'foot tip joint T joining h and i'},
-        {'part': 'spare_long_joint_pin', 'kind': 'spare_long_joint', 'shaft_top_mm': 15.0, 'x': 108.0, 'y': 12.0, 'use': 'spare long moving-joint pin'},
-        {'part': 'spare_short_joint_pin', 'kind': 'spare_short_joint', 'shaft_top_mm': 10.0, 'x': 120.0, 'y': 12.0, 'use': 'spare short moving-joint pin'},
+        {'part': item['part'], 'kind': item['kind'], 'joint': item['joint'], 'use': item['use'], 'spare': False}
+        for item in JOINT_PINS
     ]
-    pin_specs = {}
-    for shaft_top in sorted(set(item['shaft_top_mm'] for item in plans)):
-        pin_specs[shaft_top] = slotted_pin_mesh(shaft_top)
+    for spare in spare_pins:
+        plans.append({
+            'part': spare['part'], 'kind': spare['kind'], 'joint': joint_for_kind[spare['kind']],
+            'use': spare['use'], 'spare': True,
+        })
 
     triangles = []
     layout = []
-    for item in plans:
-        spec = pin_specs[item['shaft_top_mm']]
-        triangles.extend(translate_triangles(spec['triangles'], (item['x'], item['y'], 0.0)))
+    for index, item in enumerate(plans):
+        stack = stacks[item['joint']]
+        spec = slotted_pin_mesh(stack['stack_height_mm'])
+        x = 12.0 + 12.0 * index
+        y = 12.0
+        triangles.extend(translate_triangles(spec['triangles'], (x, y, 0.0)))
         layout.append({
             'part': item['part'],
             'kind': item['kind'],
-            'center_xy_mm': [item['x'], item['y']],
-            'flange_diameter_mm': 8.4,
+            'joint': item['joint'],
+            'spare': item['spare'],
+            'center_xy_mm': [x, y],
+            'stack_height_mm': spec['stack_height_mm'],
+            'overall_height_mm': spec['overall_height_mm'],
+            'finger_length_mm': spec['finger_length_mm'],
+            'flange_diameter_mm': spec['flange_diameter_mm'],
+            'flange_thickness_mm': spec['flange_thickness_mm'],
             'shank_diameter_mm': PIN_NOMINAL_DIAMETER_MM,
             'shaft_top_z_mm': spec['shaft_top_z_mm'],
-            'overall_height_mm': spec['overall_height_mm'],
             'central_relief_bore_diameter_mm': spec['central_relief_bore_diameter_mm'],
             'snap_ridge_max_diameter_mm': spec['snap_ridge_max_diameter_mm'],
             'slot_floor_z_mm': spec['slot_floor_z_mm'],
@@ -1652,56 +2104,61 @@ def build_pins_print_plate():
             'slot_count': spec['slot_count'],
             'slot_width_deg': spec['slot_width_deg'],
             'finger_width_deg': spec['finger_width_deg'],
+            'slot_width_at_relief_bore_mm': spec['slot_width_at_relief_bore_mm'],
+            'tip_wall_mm': spec['tip_wall_mm'],
             'use': item['use'],
         })
 
-    adjacent_gap = TIER_PITCH_MM - LINK_THICKNESS_MM
-    spacer_specs = [
-        {'kind': 'tier_gap_shim', 'height_mm': adjacent_gap, 'required': 8, 'included': 10, 'use': '0.40 mm shim for adjacent occupied tiers'},
-        {'kind': 'two_empty_pitch_spacer', 'height_mm': 2.0 * TIER_PITCH_MM - LINK_THICKNESS_MM, 'required': 4, 'included': 5, 'use': '3.20 mm spacer where a joint skips one tier'},
-        {'kind': 'three_empty_pitch_spacer', 'height_mm': 3.0 * TIER_PITCH_MM - LINK_THICKNESS_MM, 'required': 1, 'included': 2, 'use': '6.00 mm spacer where a joint skips two tiers'},
-        {'kind': 'four_empty_pitch_spacer', 'height_mm': 4.0 * TIER_PITCH_MM - LINK_THICKNESS_MM, 'required': 1, 'included': 2, 'use': '8.80 mm spacer where a joint skips three tiers'},
-        {'kind': 'fixed_y_base_spacer', 'height_mm': tier_bottom_z(2) - BASE_THICKNESS_MM, 'required': 1, 'included': 2, 'use': '6.20 mm spacer from base top to tier 2 at fixed pivot Y'},
-        {'kind': 'fixed_o_base_shim', 'height_mm': BASE_TO_TIER0_GAP_MM, 'required': 1, 'included': 2, 'use': '0.60 mm shim from base top to crank tier 0 at axle O'},
-    ]
+    required, heights = spacer_requirements()
+    spacer_order = (
+        'tier_gap_shim', 'one_empty_pitch_spacer', 'two_empty_pitch_spacer',
+        'three_empty_pitch_spacer', 'four_empty_pitch_spacer',
+        'fixed_o_base_spacer', 'fixed_y_base_spacer',
+    )
     spacer_plans = []
-    for spec in spacer_specs:
-        for index in range(spec['included']):
+    for kind in spacer_order:
+        if kind not in required:
+            continue
+        spare_count = 3 if kind == 'tier_gap_shim' else 1
+        for index in range(required[kind] + spare_count):
             spacer_plans.append({
-                'part': '%s_%d' % (spec['kind'], index + 1),
-                'kind': spec['kind'],
-                'height_mm': spec['height_mm'],
-                'required_count': spec['required'],
-                'included_count': spec['included'],
-                'use': spec['use'] + ('' if index < spec['required'] else ' (spare)'),
+                'kind': kind,
+                'height_mm': heights[kind],
+                'required_count': required[kind],
+                'included_count': required[kind] + spare_count,
+                'spare': index >= required[kind],
+                'use': spacer_use(kind),
             })
-    spacer_inner_radius = PIN_SHAFT_RADIUS_MM + 0.35
-    spacer_outer_radius = 4.05
+
     spacer_layout = []
     for index, item in enumerate(spacer_plans):
         row = 0 if index < 12 else 1
         x = 12.0 + 12.0 * (index % 12)
         y = 30.0 + 16.0 * row
-        mesh = annular_spacer_mesh(spacer_outer_radius, spacer_inner_radius, item['height_mm'], segments=64)
+        mesh = annular_spacer_mesh(SPACER_OUTER_RADIUS_MM, SPACER_INNER_RADIUS_MM, item['height_mm'], segments=64)
         triangles.extend(translate_triangles(mesh, (x, y, 0.0)))
         spacer_layout.append({
-            'part': item['part'],
+            'part': '%s_%d' % (item['kind'], index + 1),
             'kind': item['kind'],
             'center_xy_mm': [x, y],
-            'outer_diameter_mm': spacer_outer_radius * 2.0,
-            'inner_diameter_mm': spacer_inner_radius * 2.0,
+            'outer_diameter_mm': 2.0 * SPACER_OUTER_RADIUS_MM,
+            'inner_diameter_mm': 2.0 * SPACER_INNER_RADIUS_MM,
+            'radial_wall_mm': SPACER_OUTER_RADIUS_MM - SPACER_INNER_RADIUS_MM,
             'height_mm': item['height_mm'],
-            'pin_radial_clearance_mm': spacer_inner_radius - PIN_SHAFT_RADIUS_MM,
+            'pin_radial_clearance_mm': SPACER_INNER_RADIUS_MM - PIN_SHAFT_RADIUS_MM,
             'required_count': item['required_count'],
             'included_count': item['included_count'],
+            'spare': item['spare'],
             'use': item['use'],
         })
     return triangles, {
         'layout': layout,
         'pin_count': len(layout),
+        'joint_pin_count': len(JOINT_PINS),
         'spacer_layout': spacer_layout,
         'spacer_count': len(spacer_layout),
-        'spacer_quantity_note': 'counts cover the tier-stack gaps in the documented assembly ordering, with one or more spares of each size',
+        'spacer_required_counts': dict(sorted(required.items())),
+        'spacer_quantity_note': 'required counts come from the tier gaps of the documented assembly; every kind also ships with spares',
     }
 
 
@@ -1826,17 +2283,69 @@ def validate_bed_fit(bounds, label):
         raise AssertionError(label + ' extends below z=0')
 
 
+def published(value):
+    """Round floats for the published report so that it does not depend on the Python build.
+
+    Mathematics libraries differ in the last bit of their results, so two
+    interpreters can print values that differ in the sixteenth digit.  Twelve
+    significant digits are far below any manufacturing relevance and absorb
+    that noise.
+    """
+    if isinstance(value, bool) or not isinstance(value, (float, dict, list, tuple)):
+        return value
+    if isinstance(value, float):
+        return float('%.12g' % value)
+    if isinstance(value, dict):
+        return dict((key, published(item)) for key, item in value.items())
+    return [published(item) for item in value]
+
+
+def published_kinematics_audit(exact_audit):
+    """Replace measured closure residuals by the bound the generator enforces.
+
+    A closure residual is a sum of floating-point rounding errors.  Its size
+    therefore differs between Python builds even though every pose is solved
+    the same way, so the report publishes the bound instead of a number that
+    would not reproduce elsewhere.
+    """
+    for name, bound in (
+        ('max_link_length_error_mm', CLOSURE_RESIDUAL_BOUND_MM),
+        ('max_loop_closure_error_mm', CLOSURE_RESIDUAL_BOUND_MM),
+    ):
+        if not exact_audit[name] < bound:
+            raise AssertionError('Jansen %s exceeds %.1e mm' % (name, bound))
+    for name, value in exact_audit['loop_closure_maxima_mm'].items():
+        if not value < CLOSURE_RESIDUAL_BOUND_MM:
+            raise AssertionError('Jansen loop %s exceeds %.1e mm' % (name, CLOSURE_RESIDUAL_BOUND_MM))
+    audit = dict(exact_audit)
+    del audit['max_link_length_error_mm']
+    del audit['max_loop_closure_error_mm']
+    del audit['loop_closure_maxima_mm']
+    audit['link_length_residual_bound_mm'] = CLOSURE_RESIDUAL_BOUND_MM
+    audit['loop_closure_residual_bound_mm'] = CLOSURE_RESIDUAL_BOUND_MM
+    audit['loop_closure_residual_bounds_mm'] = dict(
+        (name, CLOSURE_RESIDUAL_BOUND_MM) for name in sorted(exact_audit['loop_closure_maxima_mm'])
+    )
+    audit['residual_reporting'] = (
+        'closure residuals are floating-point rounding noise whose size differs between Python builds; '
+        'the generator enforces and publishes this upper bound instead of a measured maximum'
+    )
+    return audit
+
+
 def generate():
     exact_audit = kinematics_audit(SOLVER_POSES)
-    if not exact_audit['max_link_length_error_mm'] < 1.0e-12:
-        raise AssertionError('Jansen link-length residual exceeds 1e-12 mm')
-    if not exact_audit['max_loop_closure_error_mm'] < 1.0e-12:
-        raise AssertionError('Jansen loop-closure residual exceeds 1e-12 mm')
+    published_audit = published_kinematics_audit(exact_audit)
+    if BASE_TO_TIER0_GAP_MM < 2.0:
+        raise AssertionError('tier 0 must sit at least 2.0 mm above the stand top face')
     tier_audit = collision_audit(SOLVER_POSES)
     if tier_audit['collision_violations'] != 0:
-        raise AssertionError('z-tier collision audit found violations')
+        raise AssertionError('collision audit found violations')
     if tier_audit['minimum_clearance_lower_bound_mm'] < MINIMUM_REQUIRED_CLEARANCE_MM:
         raise AssertionError('FDM clearance lower bound is below 0.30 mm')
+    if tier_audit['minimum_fastener_clearance_lower_bound_mm'] < MINIMUM_REQUIRED_CLEARANCE_MM:
+        raise AssertionError('fastener clearance lower bound is below 0.30 mm')
+    fit_audit = pin_fit_audit()
     envelope_audit = motion_envelope_audit(SOLVER_POSES)
     if envelope_audit['minimum_edge_margin_mm'] <= 6.5:
         raise AssertionError('moving-body envelope is too close to the tabletop stand edge')
@@ -1849,10 +2358,10 @@ def generate():
     assembly_triangles, assembly_metadata = build_assembly_preview()
 
     outputs = [
-        ('strandbeest_tabletop_stand.stl', base_triangles, 'StrandbeestLab tabletop display stand with recessed stance datum', base_metadata),
+        ('strandbeest_tabletop_stand.stl', base_triangles, 'StrandbeestLab tabletop display stand with counterbored fixed pivots and a recessed stance datum', base_metadata),
         ('strandbeest_links_print_plate.stl', link_triangles, 'StrandbeestLab ten-bar zero-support print plate', link_metadata),
         ('strandbeest_crank_wheel.stl', crank_triangles, 'StrandbeestLab crank wheel with exact O-Z offset', crank_metadata),
-        ('strandbeest_snap_pins_print_plate.stl', pin_triangles, 'StrandbeestLab slotted snap-pivot pin and spacer print plate', pin_metadata),
+        ('strandbeest_snap_pins_print_plate.stl', pin_triangles, 'StrandbeestLab stack-sized slotted snap-pivot pin and spacer print plate', pin_metadata),
         ('strandbeest_z_tier_assembly_preview.stl', assembly_triangles, 'StrandbeestLab z-tier assembly inspection preview; do not print as one piece', assembly_metadata),
     ]
     stl_metadata = {}
@@ -1877,8 +2386,12 @@ def generate():
         }
 
     dimensions = {
-        'schema': 'strandbeest-linkage-lab.dimensions.v1',
+        'schema': 'strandbeest-linkage-lab.dimensions.v2',
         'units': 'mm',
+        'reporting': {
+            'float_significant_digits': 12,
+            'note': 'floats are rounded to 12 significant digits so that the report is identical across Python builds',
+        },
         'jansen': {
             'holy_numbers_dimensionless': dict(JANSEN_HOLY_NUMBERS),
             'scale_mm_per_jansen_unit': SCALE_MM_PER_JANSEN_UNIT,
@@ -1897,7 +2410,7 @@ def generate():
                 'U': 'left intersection of circles V(f) and W(g)',
                 'T': 'lower intersection of circles U(h) and W(i)',
             },
-            'kinematics_audit': exact_audit,
+            'kinematics_audit': published_audit,
             'gait_metrics': gait,
         },
         'z_tier_collision_audit': tier_audit,
@@ -1915,10 +2428,24 @@ def generate():
             'bore_polygon_circumradius_mm': BORE_POLYGON_RADIUS_MM,
             'bore_polygon_apothem_mm': BORE_POLYGON_RADIUS_MM * math.cos(math.pi / BORE_SEGMENTS),
             'snap_ridge_max_diameter_mm': SNAP_RIDGE_RADIUS_MM * 2.0,
-            'snap_note': 'the compliant ridge is intentionally larger than the bore only during insertion; the running shaft/bore radial clearance is 0.32 mm',
-            'spacer_inner_diameter_mm': 2.0 * (PIN_SHAFT_RADIUS_MM + 0.35),
-            'spacer_radial_clearance_mm': 0.35,
+            'snap_note': 'the compliant crest is intentionally larger than the bore only during insertion; the running shaft/bore radial clearance is 0.32 mm',
+            'spacer_inner_diameter_mm': 2.0 * SPACER_INNER_RADIUS_MM,
+            'spacer_outer_diameter_mm': 2.0 * SPACER_OUTER_RADIUS_MM,
+            'spacer_radial_clearance_mm': SPACER_INNER_RADIUS_MM - PIN_SHAFT_RADIUS_MM,
+            'flange_diameter_mm': 2.0 * PIN_FLANGE_RADIUS_MM,
+            'flange_thickness_mm': PIN_FLANGE_THICKNESS_MM,
+            'tip_wall_mm': SNAP_RIDGE_RADIUS_MM - PIN_RELIEF_BORE_RADIUS_MM,
+            'slot_width_deg': PIN_SLOT_WIDTH_DEG,
+            'finger_width_deg': PIN_FINGER_WIDTH_DEG,
+            'slot_width_at_relief_bore_mm': 2.0 * PIN_RELIEF_BORE_RADIUS_MM * math.sin(math.radians(PIN_SLOT_WIDTH_DEG) / 2.0),
+            'insertion': 'every pin is inserted from below with its flange last; the pin ends at its snap crest',
+            'joints': fit_audit['joints'],
+            'pin_max_drop_mm': fit_audit['pin_max_drop_mm'],
+            'seating_states': fit_audit['seating_states'],
+            'retention_rule': fit_audit['retention_rule'],
+            'flange_rule': fit_audit['flange_rule'],
         },
+        'counterbores': base_metadata['counterbores'],
         'link_geometry': {
             'thickness_mm': LINK_THICKNESS_MM,
             'boss_radius_mm': LINK_BOSS_RADIUS_MM,
@@ -1931,6 +2458,7 @@ def generate():
         'link_layout': link_metadata['layout'],
         'pin_layout': pin_metadata['layout'],
         'spacer_layout': pin_metadata['spacer_layout'],
+        'spacer_required_counts': pin_metadata['spacer_required_counts'],
         'assembly_preview': assembly_metadata,
         'stl_files': stl_metadata,
         'print_settings': {
@@ -1943,12 +2471,12 @@ def generate():
             'bottom_solid_layers': 4,
             'infill_percent': 40,
             'brim_mm': 3,
-            'orientation': 'stand, links, and crank wheel flat; pins and spacer collars upright on their flange or end faces',
+            'orientation': 'stand flat with its counterbores on the bed, links and crank wheel flat, pins and spacer collars upright on their flange or end faces',
             'supports': 'none',
         },
         'documentation_posture': 'CAD-render-only educational kit; no physical print, measurement, photograph, contest registration, or submission is claimed',
     }
-    text = json.dumps(dimensions, indent=2, sort_keys=True) + '\n'
+    text = json.dumps(published(dimensions), indent=2, sort_keys=True) + '\n'
     (ROOT / 'dimensions.json').write_text(text, encoding='ascii')
     print('Generated StrandbeestLab CAD artifacts:')
     for filename in sorted(stl_metadata):
@@ -1958,12 +2486,13 @@ def generate():
             stl_metadata[filename]['bytes'],
             stl_metadata[filename]['signed_volume_mm3']))
     print('  dimensions.json')
-    print('  max link closure residual: %.17g mm over %d poses' % (
-        exact_audit['max_link_length_error_mm'], exact_audit['sample_count']))
-    print('  max loop closure residual: %.17g mm over %d poses' % (
-        exact_audit['max_loop_closure_error_mm'], exact_audit['sample_count']))
-    print('  collision violations: %d over %d pair-samples' % (
-        tier_audit['collision_violations'], tier_audit['pair_sample_count']))
+    print('  max link closure residual: %.17g mm over %d poses (published bound %.1e mm)' % (
+        exact_audit['max_link_length_error_mm'], exact_audit['sample_count'], CLOSURE_RESIDUAL_BOUND_MM))
+    print('  max loop closure residual: %.17g mm over %d poses (published bound %.1e mm)' % (
+        exact_audit['max_loop_closure_error_mm'], exact_audit['sample_count'], CLOSURE_RESIDUAL_BOUND_MM))
+    print('  collision violations: %d over %d body pair-samples and %d stand and fastener checks' % (
+        tier_audit['collision_violations'], tier_audit['pair_sample_count'],
+        tier_audit['stand_check_count'] + tier_audit['fastener_check_count']))
 
 
 if __name__ == '__main__':

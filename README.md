@@ -47,12 +47,12 @@ T = lower intersection of circles U(h), W(i)
 - `index.html` - self-contained offline HTML5/Canvas gait-locus studio; no external scripts, fonts, images, stylesheets, or network calls.
 - `cad/generate_strandbeest.py` - pure Python standard-library parametric binary-STL generator.
 - `cad/strandbeest_reference.scad` - dependency-free OpenSCAD reference model using the same proportions and z tiers.
-- `cad/strandbeest_tabletop_stand.stl` - printable horizontal tabletop display stand with fixed pivot bores and a recessed stride datum.
+- `cad/strandbeest_tabletop_stand.stl` - printable horizontal tabletop display stand with counterbored fixed pivot bores and a recessed stride datum.
 - `cad/strandbeest_links_print_plate.stl` - printable flat plate containing the ten binary bars b through k.
 - `cad/strandbeest_crank_wheel.stl` - printable crank wheel embodying the exact O-Z offset m.
-- `cad/strandbeest_snap_pins_print_plate.stl` - printable slotted snap-pivot pins and tier-spacing collars.
+- `cad/strandbeest_snap_pins_print_plate.stl` - printable slotted snap-pivot pins, each sized for one joint, and tier-spacing collars.
 - `cad/strandbeest_z_tier_assembly_preview.stl` - inspection-only z-tier assembly preview; do not print as one piece.
-- `cad/dimensions.json` - deterministic dimensions, closure audits, collision audit, gait metrics, STL metrics, layouts, and print settings.
+- `cad/dimensions.json` - dimensions, closure bounds, collision audit, gait metrics, STL metrics, layouts, and print settings.
 - `tests/test_suite.py` - pure Python unittest verification suite.
 - `INSTRUCTABLES_WORKSHEET.md` - honest contest-planning worksheet with no fabricated physical-build claims.
 
@@ -78,6 +78,8 @@ For verbose output:
 python3 -m unittest -v
 ```
 
+The suite regenerates the artifacts in a scratch folder and compares them with the checked-in files, so running it never rewrites the repository. Two optional smoke tests open the studio in a headless Chrome and are skipped when Chrome is not installed.
+
 Open the offline studio directly:
 
 ```sh
@@ -100,10 +102,13 @@ The studio also works when opened as a local file. It contains a restrictive Con
 - vertical lift height and stance horizontal travel;
 - horizontal velocity chart with central-stance constancy statistics;
 - live closure-residual readout;
+- an in-browser collision sweep of the bars, crank wheel, stand, pins, flanges and spacers over 360 crank poses;
 - deterministic 30 second judge demo covering exactly two crank revolutions;
 - demo cancel and replay controls;
-- color-coded eleven-tier collision-avoidance stack;
+- color-coded six-tier collision-avoidance stack;
 - true-millimetre SVG template export generated locally.
+
+Every audit value shown in the studio is computed in the browser session that displays it. The two headline values, the closure residual and the collision count, come from a 360-pose sweep that uses the same conservative model as the Python generator and reproduces its counts.
 
 The horizontal velocity is **measured, not idealized**. Over the central half of the stance arc, after trimming reversal endpoints, the coefficient of variation is about 7.49%. This is approximate constancy suitable for explaining the design; it is not claimed to be mathematically constant.
 
@@ -113,9 +118,9 @@ The independent test suite verifies exactly 360 one-degree crank poses. Current 
 
 | metric | value |
 | --- | ---: |
-| maximum individual link-length residual | 3.552713678800501e-14 mm |
-| maximum 4-bar/triad vector-loop closure residual | 9.769962616701378e-15 mm |
-| collision violations | 0 / 19,800 pair-samples |
+| maximum individual link-length residual | below 1e-12 mm (enforced bound) |
+| maximum 4-bar/triad vector-loop closure residual | below 1e-12 mm (enforced bound) |
+| collision violations | 0 / 19,800 body-pair samples and 0 / 160,920 stand and fastener checks |
 | foot vertical lift | 22.4572 mm |
 | total horizontal foot span | 67.9084 mm |
 | flat-stride stance fraction | 61.5833% |
@@ -125,32 +130,31 @@ The independent test suite verifies exactly 360 one-degree crank poses. Current 
 | central-stance speed coefficient of variation | 7.49% |
 | central-stance maximum speed deviation | 16.93% |
 
+A closure residual is a sum of floating-point rounding errors. While this revision was prepared the largest link residual measured about 3e-14 mm, but that figure changes between Python versions and operating systems even though every pose solves the same way. The generator therefore enforces and publishes the 1e-12 mm bound instead of a measured maximum, and `dimensions.json` rounds its other floats to 12 significant digits so the file is identical whichever Python build produces it.
+
 The stance arc is the longest contiguous arc in the lowest 15 percent of vertical foot range. Velocity statistics use the central half of that arc. Endpoint reversal regions are not hidden; the browser chart shows the full stance velocity curve and marks the central measurement band.
 
 ## Collision-clearance architecture
 
-The crank wheel and ten binary bars occupy eleven unique z tiers:
+The crank wheel and ten binary bars occupy six z tiers:
 
-| tier | rigid body | z bottom |
+| tier | rigid bodies | z bottom |
 | ---: | --- | ---: |
-| 0 | m crank wheel, O-Z | 4.6 mm |
-| 1 | j, Z-X | 7.4 mm |
-| 2 | b, Y-X | 10.2 mm |
-| 3 | e, X-V | 13.0 mm |
-| 4 | d, Y-V | 15.8 mm |
-| 5 | k, Z-W | 18.6 mm |
-| 6 | c, Y-W | 21.4 mm |
-| 7 | f, V-U | 24.2 mm |
-| 8 | g, W-U | 27.0 mm |
-| 9 | i, W-T | 29.8 mm |
-| 10 | h, U-T | 32.6 mm |
+| 0 | m crank wheel, O-Z | 6.4 mm |
+| 1 | d, Y-V | 9.2 mm |
+| 2 | b, f, i | 12.0 mm |
+| 3 | c, e, h | 14.8 mm |
+| 4 | g, j | 17.6 mm |
+| 5 | k, Z-W | 20.4 mm |
+
+Bars share a tier only where the sweep shows that their paths never come within the required clearance; the closest same-tier pair, f and i, keeps 1.65 mm. Two placements are dictated by the pins. Bars j and k both sweep straight across the crank axle, so the crank axle pin ends in a snap crest 0.67 mm above the crank wheel and tier 1 holds bar d alone. Bar k also sweeps across the fixed pivot Y, so it sits in tier 5, clear of that pin and of its crest.
 
 Key clearances:
 
 - link thickness: 2.40 mm;
 - z-tier pitch: 2.80 mm;
 - adjacent-tier air gap: 0.40 mm;
-- base-to-lowest-moving-body air gap: 0.60 mm;
+- base-to-lowest-moving-body air gap: 2.4 mm above the stand, which leaves room for the crank pin's flange underneath the crank wheel;
 - required minimum FDM clearance: 0.30 mm;
 - snap-pin nominal diameter: 5.00 mm;
 - ideal pivot bore diameter: 5.64 mm;
@@ -158,7 +162,32 @@ Key clearances:
 - bore polygons: 64 sides with inscribed-polygon compensation so bore flats are tangent to the ideal circle;
 - minimum conservative moving-envelope margin inside the stand edge: 7.032 mm.
 
-The collision sweep is deliberately conservative: binary bars are treated as solid 5.8 mm radius capsules and the crank as an even larger capsule bounded by its 22.5 mm outer radius, ignoring material removed by bores. Even with that over-counting, all horizontal overlaps are separated vertically by at least the 0.40 mm tier gap. A separate envelope audit uses the exact crank disk footprint and endpoint-expanded bar capsules; the swept assembly remains inside the 150 x 160 mm stand with edge margins of at least 7.032 mm. Snap pins and spacer collars are intentional coaxial fasteners and are not counted as unintended collisions.
+The collision sweep is deliberately conservative. Binary bars are treated as solid 5.8 mm radius capsules and the crank as an even larger capsule bounded by its 22.5 mm outer radius, ignoring material removed by bores. Bodies that overlap horizontally must be separated vertically by at least 0.40 mm. The same sweep models every fastener. Each joint's pin is swept as its flange, shaft and snap crest in both of its seating positions at once, and every spacer collar is swept as a 4.05 mm radius ring. A flange, shaft, crest or collar collides with a bar when their z ranges overlap and the joint lies within the part's radius of the bar's outline. The two fixed pins are checked against the stand as well: their flanges must stay inside the counterbores and above the table plane, and their shafts must keep the 0.32 mm bore clearance. A pin inside the bore of a bar it joins is an intentional fit and is not counted as a collision.
+
+A separate envelope audit uses the exact crank disk footprint and endpoint-expanded bar capsules; the swept assembly remains inside the 150 x 160 mm stand with edge margins of at least 7.032 mm.
+
+## Pins, spacers and the stand
+
+Each pin is a single printed part with a flange, a plain shaft and four slotted snap fingers. It is inserted from below with its flange last and ends at its snap crest, so nothing rises above the crest to strike a bar in the next tier. Each pin is sized for the stack it retains: with the flange seated, the snap ramp starts at the top face of the stack and the whole crest stays exposed. A pin that is not held by its flange can drop 0.53 mm before its ramp bears on the top face, and it still retains there, with 0.13 mm of crest showing.
+
+The slots between the fingers are 30 degrees wide, which is 0.47 mm at the relief bore and wider than a 0.4 mm nozzle. The fingers are 60 degrees wide.
+
+The stand is 4.0 mm thick. Each fixed pivot bore opens into a 9.2 mm diameter, 2.4 mm deep counterbore in the bottom face. The fixed pin flanges seat inside these recesses and stay at least 0.66 mm above the table plane, so the stand rests on its own bottom face and never wobbles on a pin flange.
+
+The joint stacks are:
+
+| joint | order from the flange upward | pin length | spacers |
+| --- | --- | ---: | --- |
+| O, fixed | counterbore, collar, crank wheel | 8.27 mm | one 2.40 mm collar |
+| Y, fixed | counterbore, collar, d, b, c | 16.67 mm | one 5.20 mm collar, two 0.40 mm shims |
+| Z | flange under the crank wheel, crank wheel, collar, j, k | 18.27 mm | one 8.80 mm collar, one 0.40 mm shim |
+| X | flange, b, e, j | 9.87 mm | two 0.40 mm shims |
+| V | flange, d, f, e | 9.87 mm | two 0.40 mm shims |
+| U | flange, f, h, g | 9.87 mm | two 0.40 mm shims |
+| W | flange, i, c, g, k | 12.67 mm | three 0.40 mm shims |
+| T | flange, i, h | 7.07 mm | one 0.40 mm shim |
+
+The assembly needs thirteen 0.40 mm shims and one collar each of 2.40 mm, 5.20 mm and 8.80 mm. The pin plate carries those parts plus spares.
 
 ## Generated STL metrics
 
@@ -168,11 +197,11 @@ The deterministic generator currently reports:
 | --- | ---: | ---: | ---: | --- |
 | `strandbeest_crank_wheel.stl` | 900 | 45,084 | 3,694.295 mm^3 | 45.00 x 45.00 mm |
 | `strandbeest_links_print_plate.stl` | 7,800 | 390,084 | 14,678.662 mm^3 | 157.50 x 75.60 mm |
-| `strandbeest_snap_pins_print_plate.stl` | 34,816 | 1,740,884 | 4,689.696 mm^3 | 140.25 x 42.25 mm |
-| `strandbeest_tabletop_stand.stl` | 708 | 35,484 | 95,545.365 mm^3 | 150.00 x 160.00 mm |
-| `strandbeest_z_tier_assembly_preview.stl` | 9,408 | 470,484 | 113,918.322 mm^3 | 150.00 x 160.00 mm |
+| `strandbeest_snap_pins_print_plate.stl` | 31,616 | 1,580,884 | 3,468.942 mm^3 | 140.40 x 42.25 mm |
+| `strandbeest_tabletop_stand.stl` | 1,220 | 61,084 | 95,346.808 mm^3 | 150.00 x 160.00 mm |
+| `strandbeest_z_tier_assembly_preview.stl` | 9,920 | 496,084 | 113,719.765 mm^3 | 150.00 x 160.00 mm |
 
-Every file is a binary STL with positive signed volume, finite vertices, paired oriented manifold edges, correctly oriented stored normals, and an XY span below the 180 x 180 mm bed budget. The tests re-parse the binary files rather than trusting generator metadata.
+Every file is a binary STL with positive signed volume, finite vertices, paired oriented manifold edges, correctly oriented stored normals, a lowest point at z = 0, and an XY span below the 180 x 180 mm bed budget. The tests re-parse the binary files rather than trusting generator metadata.
 
 The assembly preview is watertight because each body is a watertight shell separated in z, but it is not a print plate. Print the flat stand, link plate, crank wheel, and pin plate instead.
 
@@ -184,7 +213,7 @@ OpenSCAD is optional. The checked-in binary STLs are generated by the Python scr
 openscad -D 'part="assembly"' -o cad/reference_assembly.stl cad/strandbeest_reference.scad
 ```
 
-Valid selectors are `assembly`, `stand`, `links`, `crank`, and `pins`. The reference file uses no external libraries.
+Valid selectors are `assembly`, `stand`, `links`, `crank`, and `pins`. The reference file uses no external libraries. It mirrors the Python tiers, counterbores and pin profile, but it has not been compiled in this revision because OpenSCAD was not available; treat the Python generator as authoritative.
 
 ## Printing notes, without physical claims
 
@@ -194,7 +223,7 @@ Suggested starting point only:
 - 0.2 mm layer height and 0.4 mm nozzle.
 - 4 perimeters and 40 percent infill.
 - no modeled supports in the documented orientations.
-- stand, links, and crank wheel flat; pins and spacer collars upright.
+- stand flat with its counterbores on the print bed; links and crank wheel flat; pins and spacer collars upright on their flanges.
 
 These are CAD-derived recommendations, not results from a physical print. If you choose to print the kit, first print one pin, one spacer, and one sacrificial link; measure your printer's actual hole shrinkage and flexure behavior before committing to the full set. The 0.40 mm tier shims are thin by design and may need careful slow printing. These parts are educational demonstrators, not load-rated machine components.
 
@@ -202,13 +231,14 @@ These are CAD-derived recommendations, not results from a physical print. If you
 
 The exact spacer counts are recorded in `dimensions.json`. In overview:
 
-1. Insert the fixed O axle pin and its 0.60 mm base shim; place the crank wheel in tier 0.
-2. Insert the fixed Y frame pin, using the 6.20 mm base spacer before the tier-2 b bar.
-3. At each moving joint, follow the tier table rather than squeezing links into one plane.
-4. Use the 0.40 mm, 3.20 mm, 6.00 mm, and 8.80 mm spacer collars to fill empty tier gaps.
-5. Confirm by hand that the crank rotates through a full turn without forcing any joint.
+1. Turn the stand over and push the fixed O and Y pins up from below, flange last, until each flange seats in its counterbore and its snap crest shows above the stand.
+2. Slide the 2.40 mm collar over the O pin and place the crank wheel in tier 0.
+3. At Y, add the 5.20 mm collar, then bars d, b and c in tiers 1, 2 and 3 with a 0.40 mm shim between each pair.
+4. At the crank pin Z, the flange sits under the crank wheel; add the 8.80 mm collar, bar j in tier 4, a shim, and bar k in tier 5.
+5. At each remaining joint, follow the joint table above. Every pin goes in from below with its flange last.
+6. Confirm by hand that the crank rotates through a full turn without forcing any joint.
 
-This is an assembly outline for the CAD design, not a report of completed physical assembly.
+This is an assembly outline for the CAD design, not a report of completed physical assembly. The fit of the pins, spacers and counterbores has been checked by a numerical sweep only.
 
 ## Offline and privacy posture
 
@@ -222,4 +252,4 @@ This is an assembly outline for the CAD design, not a report of completed physic
 
 ## License
 
-MIT License. See `LICENSE`.
+MIT License. See `LICENSE`, which also carries the ISC notice for the adapted ear-cutting triangulator used by the generator.

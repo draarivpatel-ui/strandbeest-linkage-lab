@@ -11,10 +11,12 @@ from __future__ import print_function
 
 import hashlib
 import html.parser
+import importlib.util
 import itertools
 import json
 import math
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -43,34 +45,56 @@ GAIT_SAMPLES = 3600
 LINK_THICKNESS = 2.4
 TIER_PITCH = 2.8
 BASE_THICKNESS = 4.0
-BASE_TO_TIER0_GAP = 0.60
+BASE_TO_TIER0_GAP = 2.4
 BOSS_RADIUS = 5.8
 WHEEL_RADIUS = 22.5
 MIN_CLEARANCE = 0.30
 PIN_SHAFT_RADIUS = 2.5
 IDEAL_BORE_RADIUS = 2.82
+BORE_CIRCUMRADIUS = IDEAL_BORE_RADIUS / math.cos(math.pi / 64)
+CLOSURE_RESIDUAL_BOUND = 1.0e-12
+TIER_COUNT = 6
+
+# Fastener dimensions restated here so the fastener sweep below is independent
+# of the generator's own tables.
+PIN_FLANGE_RADIUS = 4.2
+PIN_FLANGE_THICKNESS = 1.2
+PIN_NECK_RADIUS = 2.32
+PIN_CREST_RADIUS = 2.95
+PIN_RAMP_HEIGHT = 1.42 - 0.75
+# A pin hangs until its ramp bears on the bore edge of the stack top.
+PIN_MAX_DROP = PIN_RAMP_HEIGHT * (BORE_CIRCUMRADIUS - PIN_NECK_RADIUS) / (PIN_CREST_RADIUS - PIN_NECK_RADIUS)
+SPACER_OUTER_RADIUS = 4.05
+SPACER_INNER_RADIUS = 2.85
+COUNTERBORE_RADIUS = 4.6
+COUNTERBORE_DEPTH = 2.4
+FIXED_JOINTS = ('O', 'Y')
 
 EXPECTED_TIERS = {
     'crank_wheel_m': 0,
-    'link_j_zx': 1,
+    'link_d_yv': 1,
     'link_b_yx': 2,
+    'link_f_vu': 2,
+    'link_i_wt': 2,
     'link_e_xv': 3,
-    'link_d_yv': 4,
+    'link_c_yw': 3,
+    'link_h_ut': 3,
+    'link_g_wu': 4,
+    'link_j_zx': 4,
     'link_k_zw': 5,
-    'link_c_yw': 6,
-    'link_f_vu': 7,
-    'link_g_wu': 8,
-    'link_i_wt': 9,
-    'link_h_ut': 10,
 }
 
-STL_NAMES = (
-    'strandbeest_tabletop_stand.stl',
-    'strandbeest_links_print_plate.stl',
-    'strandbeest_crank_wheel.stl',
-    'strandbeest_snap_pins_print_plate.stl',
-    'strandbeest_z_tier_assembly_preview.stl',
-)
+JOINT_BODIES = {
+    'O': ('crank_wheel_m',),
+    'Y': ('link_b_yx', 'link_d_yv', 'link_c_yw'),
+    'Z': ('crank_wheel_m', 'link_j_zx', 'link_k_zw'),
+    'X': ('link_j_zx', 'link_b_yx', 'link_e_xv'),
+    'W': ('link_k_zw', 'link_c_yw', 'link_g_wu', 'link_i_wt'),
+    'V': ('link_e_xv', 'link_d_yv', 'link_f_vu'),
+    'U': ('link_f_vu', 'link_g_wu', 'link_h_ut'),
+    'T': ('link_i_wt', 'link_h_ut'),
+}
+JOINT_NAMES = ('O', 'Y', 'Z', 'X', 'W', 'V', 'U', 'T')
 
 BAR_LENGTHS = {
     'link_j_zx': L['j'],
@@ -85,12 +109,43 @@ BAR_LENGTHS = {
     'link_h_ut': L['h'],
 }
 
+STL_NAMES = (
+    'strandbeest_tabletop_stand.stl',
+    'strandbeest_links_print_plate.stl',
+    'strandbeest_crank_wheel.stl',
+    'strandbeest_snap_pins_print_plate.stl',
+    'strandbeest_z_tier_assembly_preview.stl',
+)
+GENERATED_NAMES = STL_NAMES + ('dimensions.json',)
+
+
+def artifact_hashes():
+    return dict((name, hashlib.sha256((CAD / name).read_bytes()).hexdigest()) for name in GENERATED_NAMES)
+
+
+# Captured when this module is imported, before any test runs.
+HASHES_AT_IMPORT = artifact_hashes()
+SCRATCH_DIRECTORIES = []
+
+
+def tearDownModule():
+    """The suite regenerates into scratch copies, so the repository must be untouched."""
+    try:
+        assert artifact_hashes() == HASHES_AT_IMPORT, 'the test run rewrote files inside the repository'
+    finally:
+        for directory in SCRATCH_DIRECTORIES:
+            shutil.rmtree(str(directory), ignore_errors=True)
+
 
 def generate_artifacts():
-    command = [sys.executable, str(CAD / 'generate_strandbeest.py')]
+    """Run a fresh copy of the generator in a scratch folder and return its output folder."""
+    scratch = Path(tempfile.mkdtemp(prefix='strandbeestlab-regen-'))
+    SCRATCH_DIRECTORIES.append(scratch)
+    shutil.copyfile(str(CAD / 'generate_strandbeest.py'), str(scratch / 'generate_strandbeest.py'))
+    command = [sys.executable, str(scratch / 'generate_strandbeest.py')]
     result = subprocess.run(
         command,
-        cwd=str(ROOT),
+        cwd=str(scratch),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         universal_newlines=True,
@@ -98,10 +153,17 @@ def generate_artifacts():
     if result.returncode != 0:
         raise RuntimeError(
             'CAD generator failed\nSTDOUT:\n%s\nSTDERR:\n%s' % (result.stdout, result.stderr))
-    return result
+    return scratch
 
 
-GENERATION_RESULT = generate_artifacts()
+def load_generator():
+    """Import the generator module itself; importing it runs nothing."""
+    spec = importlib.util.spec_from_file_location('strandbeest_generator_under_test', str(CAD / 'generate_strandbeest.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 DIMENSIONS = json.loads((CAD / 'dimensions.json').read_text(encoding='ascii'))
 
 
@@ -399,7 +461,7 @@ class ExactKinematicsTests(unittest.TestCase):
         self.assertEqual(meta['holy_numbers_dimensionless'], HOLY)
         self.assertEqual(meta['scale_mm_per_jansen_unit'], SCALE)
         self.assertEqual(meta['scaled_lengths_mm'], L)
-        self.assertAlmostEqual(meta['fixed_pivot_OY_distance_mm'], FIXED_OY, places=12)
+        self.assertAlmostEqual(meta['fixed_pivot_OY_distance_mm'], FIXED_OY, places=9)
         self.assertEqual(meta['fixed_pivot_formula'], 'OY = sqrt(a^2 + l^2)')
         topology = meta['topology']
         self.assertEqual(topology['m'], 'O-Z crank-wheel offset')
@@ -416,8 +478,13 @@ class ExactKinematicsTests(unittest.TestCase):
                 maximum = pose['max_link_error']
                 worst = theta
         self.assertLess(maximum, 1.0e-10, 'required closure bound failed at theta %s' % worst)
-        self.assertLess(maximum, 1.0e-12, 'strict deterministic target failed at theta %s' % worst)
-        self.assertLess(DIMENSIONS['jansen']['kinematics_audit']['max_link_length_error_mm'], 1.0e-12)
+        self.assertLess(maximum, CLOSURE_RESIDUAL_BOUND, 'strict deterministic target failed at theta %s' % worst)
+        # The report publishes the enforced bound, not a measured maximum,
+        # because that maximum is rounding noise that varies between Python builds.
+        audit = DIMENSIONS['jansen']['kinematics_audit']
+        self.assertEqual(audit['link_length_residual_bound_mm'], CLOSURE_RESIDUAL_BOUND)
+        self.assertNotIn('max_link_length_error_mm', audit)
+        self.assertLess(maximum, audit['link_length_residual_bound_mm'])
 
     def test_four_bar_and_triad_vector_loop_closures_under_1e_minus_10(self):
         maxima = {
@@ -433,11 +500,12 @@ class ExactKinematicsTests(unittest.TestCase):
         for name, value in maxima.items():
             with self.subTest(loop=name):
                 self.assertLess(value, 1.0e-10)
-                self.assertLess(value, 1.0e-12)
-        self.assertLess(max(maxima.values()), 1.0e-12)
-        metadata_maxima = DIMENSIONS['jansen']['kinematics_audit']['loop_closure_maxima_mm']
+                self.assertLess(value, CLOSURE_RESIDUAL_BOUND)
+        audit = DIMENSIONS['jansen']['kinematics_audit']
+        self.assertEqual(audit['loop_closure_residual_bound_mm'], CLOSURE_RESIDUAL_BOUND)
         for name in maxima:
-            self.assertLess(metadata_maxima[name + '_mm'], 1.0e-12)
+            self.assertEqual(audit['loop_closure_residual_bounds_mm'][name + '_mm'], CLOSURE_RESIDUAL_BOUND)
+        self.assertNotIn('loop_closure_maxima_mm', audit)
 
     def test_jansen_branch_choices_and_circle_margins_are_stable(self):
         min_circle_margin = float('inf')
@@ -460,9 +528,12 @@ class ExactKinematicsTests(unittest.TestCase):
         meta = DIMENSIONS['jansen']['gait_metrics']
         self.assertEqual(meta['sample_count'], GAIT_SAMPLES)
         self.assertEqual(meta['stance_sample_count'], gait['stance_count'])
-        self.assertAlmostEqual(meta['vertical_lift_mm'], gait['lift'], delta=1e-12)
-        self.assertAlmostEqual(meta['stance_fraction_of_crank_cycle'], gait['fraction'], delta=1e-15)
-        self.assertAlmostEqual(meta['stance_horizontal_travel_mm'], gait['horizontal_travel'], delta=1e-12)
+        # The report rounds floats to 12 significant digits, so these
+        # comparisons allow that rounding; the solver itself is held to the
+        # strict residual bounds in the tests above and below.
+        self.assertAlmostEqual(meta['vertical_lift_mm'], gait['lift'], delta=1e-10)
+        self.assertAlmostEqual(meta['stance_fraction_of_crank_cycle'], gait['fraction'], delta=1e-12)
+        self.assertAlmostEqual(meta['stance_horizontal_travel_mm'], gait['horizontal_travel'], delta=1e-10)
         self.assertAlmostEqual(meta['central_stance_speed_coefficient_of_variation'], gait['cv'], delta=1e-12)
         self.assertGreater(gait['fraction'], 0.61)
         self.assertLess(gait['fraction'], 0.62)
@@ -476,46 +547,167 @@ class ExactKinematicsTests(unittest.TestCase):
         audit = DIMENSIONS['jansen']['kinematics_audit']
         self.assertEqual(audit['sample_count'], SOLVER_POSES)
         self.assertEqual(audit['theta_values_deg'], 'exactly 0 through 359 in one-degree steps')
-        self.assertEqual(len(audit['loop_closure_maxima_mm']), 4)
+        self.assertEqual(len(audit['loop_closure_residual_bounds_mm']), 4)
         self.assertEqual(audit['fixed_pivot_formula'], 'sqrt(a^2 + l^2)')
-        self.assertAlmostEqual(audit['fixed_pivot_OY_distance_mm'], FIXED_OY, places=12)
+        self.assertAlmostEqual(audit['fixed_pivot_OY_distance_mm'], FIXED_OY, places=9)
+
+
+def tier_bottom(tier):
+    return BASE_THICKNESS + BASE_TO_TIER0_GAP + tier * TIER_PITCH
+
+
+def tier_top(tier):
+    return tier_bottom(tier) + LINK_THICKNESS
+
+
+def independent_stack(joint):
+    tiers = sorted(EXPECTED_TIERS[name] for name in JOINT_BODIES[joint])
+    fixed = joint in FIXED_JOINTS
+    stack_bottom = COUNTERBORE_DEPTH if fixed else tier_bottom(tiers[0])
+    return {
+        'joint': joint,
+        'fixed': fixed,
+        'stack_bottom': stack_bottom,
+        'stack_top': tier_top(tiers[-1]),
+        'height': tier_top(tiers[-1]) - stack_bottom,
+    }
+
+
+def independent_pin_parts(joint):
+    """Cylinders that bound the joint's pin in both of its seating positions."""
+    stack = independent_stack(joint)
+    bottom = stack['stack_bottom']
+    top = stack['stack_top']
+    return (
+        ('flange', PIN_FLANGE_RADIUS, bottom - PIN_FLANGE_THICKNESS - PIN_MAX_DROP, bottom),
+        ('shaft', PIN_SHAFT_RADIUS, bottom - PIN_MAX_DROP, top - PIN_MAX_DROP),
+        ('snap_crest', PIN_CREST_RADIUS, top - PIN_MAX_DROP, top + PIN_RAMP_HEIGHT),
+    )
+
+
+def independent_spacer_parts(joint):
+    tiers = sorted(EXPECTED_TIERS[name] for name in JOINT_BODIES[joint])
+    parts = []
+    if joint in FIXED_JOINTS:
+        parts.append(('base_spacer', SPACER_OUTER_RADIUS, BASE_THICKNESS, tier_bottom(tiers[0])))
+    for lower, upper in zip(tiers, tiers[1:]):
+        parts.append(('spacer', SPACER_OUTER_RADIUS, tier_top(lower), tier_bottom(upper)))
+    return tuple(parts)
+
+
+def independent_fastener_sweep():
+    """Sweep pins, flanges, crests and spacers against bodies, the stand, and each other."""
+    bore_apothem = BORE_CIRCUMRADIUS * math.cos(math.pi / 64)
+    counts = {'stand': 0, 'fastener': 0}
+    violations = []
+    minimum_bound = float('inf')
+    pin_parts = dict((joint, independent_pin_parts(joint)) for joint in JOINT_NAMES)
+    spacer_parts = dict((joint, independent_spacer_parts(joint)) for joint in JOINT_NAMES)
+
+    def fails(vertical, horizontal):
+        return vertical < MIN_CLEARANCE and horizontal < MIN_CLEARANCE
+
+    def record(label, vertical, horizontal):
+        nonlocal minimum_bound
+        counts['fastener'] += 1
+        minimum_bound = min(minimum_bound, math.hypot(max(0.0, horizontal), max(0.0, vertical)))
+        if fails(vertical, horizontal):
+            violations.append((label, vertical, horizontal))
+
+    for theta in range(SOLVER_POSES):
+        pose = independent_pose(theta)
+        bodies = independent_bodies(pose)
+        for name in sorted(bodies):
+            counts['stand'] += 1
+            gap = tier_bottom(EXPECTED_TIERS[name]) - BASE_THICKNESS
+            if fails(gap, 0.0):
+                violations.append(('%s above the stand' % name, gap, 0.0))
+        for joint in JOINT_NAMES:
+            joint_xy = pose[joint]
+            for label, radius, z_bottom, z_top in pin_parts[joint] + spacer_parts[joint]:
+                is_pin = label in ('flange', 'shaft', 'snap_crest')
+                if is_pin and label == 'flange' and joint in FIXED_JOINTS:
+                    record('%s flange above the table' % joint, z_bottom, COUNTERBORE_RADIUS - radius)
+                    if z_top > COUNTERBORE_DEPTH + 1.0e-9:
+                        counts['fastener'] += 1
+                        violations.append(('%s flange above its counterbore' % joint, COUNTERBORE_DEPTH - z_top, 0.0))
+                elif is_pin and label == 'shaft' and joint in FIXED_JOINTS:
+                    record('%s shaft in the stand bore' % joint, 0.0, bore_apothem - radius)
+                elif is_pin:
+                    record('%s %s above the stand' % (joint, label), z_bottom - BASE_THICKNESS, 0.0)
+                for name in sorted(bodies):
+                    if name in JOINT_BODIES[joint]:
+                        continue
+                    start, end, _joints, body_radius = bodies[name]
+                    body_bottom = tier_bottom(EXPECTED_TIERS[name])
+                    body_top = tier_top(EXPECTED_TIERS[name])
+                    vertical = max(z_bottom - body_top, body_bottom - z_top)
+                    if name == 'crank_wheel_m':
+                        horizontal = distance(joint_xy, start) - body_radius - radius
+                    else:
+                        horizontal = point_segment_distance(joint_xy, start, end) - body_radius - radius
+                    record('%s %s against %s' % (joint, label, name), vertical, horizontal)
+        for first, second in itertools.combinations(JOINT_NAMES, 2):
+            for first_label, first_radius, first_bottom, first_top in pin_parts[first]:
+                for second_label, second_radius, second_bottom, second_top in pin_parts[second]:
+                    if min(first_top, second_top) - max(first_bottom, second_bottom) <= 0.0:
+                        continue
+                    record('%s %s against %s %s' % (first, first_label, second, second_label),
+                           0.0, distance(pose[first], pose[second]) - first_radius - second_radius)
+    return counts, violations, minimum_bound
 
 
 class ZTierCollisionTests(unittest.TestCase):
-    def test_exactly_eleven_unique_moving_body_tiers(self):
+    def test_tier_table_keeps_both_axle_crossing_bars_off_the_crank_axle_pin(self):
         audit = DIMENSIONS['z_tier_collision_audit']
         self.assertEqual(audit['tier_order'], EXPECTED_TIERS)
-        self.assertEqual(len(EXPECTED_TIERS), 11)
-        self.assertEqual(sorted(EXPECTED_TIERS.values()), list(range(11)))
-        self.assertEqual(len(set(EXPECTED_TIERS.values())), 11)
+        self.assertEqual(audit['tier_count'], TIER_COUNT)
+        self.assertEqual(sorted(set(EXPECTED_TIERS.values())), list(range(TIER_COUNT)))
+        self.assertEqual([name for name, tier in EXPECTED_TIERS.items() if tier == 0], ['crank_wheel_m'])
+        tier_one = [name for name, tier in EXPECTED_TIERS.items() if tier == 1]
+        self.assertNotIn('link_j_zx', tier_one, 'bar j sweeps across the crank axle')
+        self.assertNotIn('link_k_zw', tier_one, 'bar k sweeps across the crank axle')
+        highest_at_y = max(EXPECTED_TIERS[name] for name in JOINT_BODIES['Y'])
+        self.assertGreaterEqual(EXPECTED_TIERS['link_k_zw'], highest_at_y + 2, 'bar k sweeps across the fixed pivot')
+        occupants = dict((int(tier), names) for tier, names in audit['tier_occupants'].items())
+        for tier in range(TIER_COUNT):
+            self.assertEqual(occupants[tier], sorted(name for name, item in EXPECTED_TIERS.items() if item == tier))
 
     def test_every_jointed_pair_has_distinct_tiers(self):
         adjacency = [
             ('crank_wheel_m', 'link_j_zx'), ('crank_wheel_m', 'link_k_zw'),
             ('link_j_zx', 'link_b_yx'), ('link_j_zx', 'link_e_xv'),
             ('link_b_yx', 'link_e_xv'), ('link_d_yv', 'link_e_xv'),
-            ('link_d_yv', 'link_f_vu'), ('link_e_xv', 'link_f_vu'),
-            ('link_k_zw', 'link_c_yw'), ('link_k_zw', 'link_g_wu'), ('link_k_zw', 'link_i_wt'),
-            ('link_c_yw', 'link_g_wu'), ('link_c_yw', 'link_i_wt'),
-            ('link_f_vu', 'link_g_wu'), ('link_f_vu', 'link_h_ut'),
+            ('link_d_yv', 'link_f_vu'), ('link_e_xv', 'link_f_vu'), ('link_k_zw', 'link_c_yw'),
+            ('link_k_zw', 'link_g_wu'), ('link_k_zw', 'link_i_wt'), ('link_c_yw', 'link_g_wu'),
+            ('link_c_yw', 'link_i_wt'), ('link_f_vu', 'link_g_wu'), ('link_f_vu', 'link_h_ut'),
             ('link_g_wu', 'link_h_ut'), ('link_i_wt', 'link_h_ut'),
         ]
         for first, second in adjacency:
             with self.subTest(pair=(first, second)):
                 self.assertNotEqual(EXPECTED_TIERS[first], EXPECTED_TIERS[second])
 
+    def test_tier_0_sits_at_least_two_millimetres_above_the_stand(self):
+        audit = DIMENSIONS['z_tier_collision_audit']
+        self.assertGreaterEqual(BASE_TO_TIER0_GAP, 2.0)
+        self.assertEqual(audit['base_to_lowest_link_air_gap_mm'], BASE_TO_TIER0_GAP)
+        self.assertAlmostEqual(audit['tier0_bottom_z_mm'], BASE_THICKNESS + BASE_TO_TIER0_GAP, places=12)
+        self.assertAlmostEqual(audit['top_z_mm'], 22.8, places=12)
+
     def test_fdm_and_pin_clearances_are_at_least_0_30_mm(self):
         audit = DIMENSIONS['z_tier_collision_audit']
         pin = DIMENSIONS['pin_fit']
         self.assertGreaterEqual(TIER_PITCH - LINK_THICKNESS, MIN_CLEARANCE)
-        self.assertGreaterEqual(audit['minimum_vertical_gap_mm'], MIN_CLEARANCE - 1e-12)
         self.assertGreaterEqual(audit['minimum_clearance_lower_bound_mm'], MIN_CLEARANCE - 1e-12)
+        self.assertGreaterEqual(audit['minimum_fastener_clearance_lower_bound_mm'], MIN_CLEARANCE - 1e-12)
         self.assertGreaterEqual(audit['base_to_lowest_link_air_gap_mm'], MIN_CLEARANCE)
         self.assertAlmostEqual(pin['bore_polygon_apothem_mm'], IDEAL_BORE_RADIUS, places=12)
         self.assertGreaterEqual(pin['bore_polygon_apothem_mm'] - PIN_SHAFT_RADIUS, MIN_CLEARANCE)
         self.assertEqual(pin['specified_radial_clearance_mm'], 0.32)
         self.assertEqual(pin['spacer_radial_clearance_mm'], 0.35)
         self.assertGreaterEqual(DIMENSIONS['link_geometry']['radial_edge_wall_at_ideal_bore_mm'], 2.4)
+        self.assertGreaterEqual(pin['tip_wall_mm'], 1.2)
+        self.assertGreaterEqual(pin['slot_width_at_relief_bore_mm'], 0.4)
 
     def test_zero_collision_violations_in_independent_capsule_disk_sweep(self):
         violations = []
@@ -523,7 +715,6 @@ class ZTierCollisionTests(unittest.TestCase):
         unconnected_overlap_samples = 0
         connected_overlap_samples = 0
         minimum_lower_bound = float('inf')
-        minimum_vertical_gap = float('inf')
         for theta in range(SOLVER_POSES):
             bodies = independent_bodies(independent_pose(theta))
             for first_name, second_name in itertools.combinations(sorted(bodies), 2):
@@ -535,7 +726,6 @@ class ZTierCollisionTests(unittest.TestCase):
                 horizontal_clearance = centerline_distance - first[3] - second[3]
                 lower_bound = math.hypot(max(0.0, horizontal_clearance), vertical_gap)
                 minimum_lower_bound = min(minimum_lower_bound, lower_bound)
-                minimum_vertical_gap = min(minimum_vertical_gap, vertical_gap)
                 pair_samples += 1
                 if horizontal_clearance < 0.0:
                     if first[2] & second[2]:
@@ -543,25 +733,97 @@ class ZTierCollisionTests(unittest.TestCase):
                     else:
                         unconnected_overlap_samples += 1
                 if vertical_gap < MIN_CLEARANCE and horizontal_clearance < MIN_CLEARANCE:
-                    violations.append((first_name, second_name, vertical_gap, horizontal_clearance))
+                    violations.append((first_name, second_name, theta, vertical_gap, horizontal_clearance))
         self.assertEqual(pair_samples, 55 * SOLVER_POSES)
-        self.assertEqual(violations, [])
+        self.assertEqual(violations, [], 'same-tier bars must keep %s mm horizontal clearance' % MIN_CLEARANCE)
         self.assertGreater(unconnected_overlap_samples, 100, 'audit must exercise real unconnected crossings')
         self.assertGreater(connected_overlap_samples, 1000, 'audit must exercise intentional coaxial joints')
         self.assertGreaterEqual(minimum_lower_bound, MIN_CLEARANCE - 1e-12)
-        self.assertAlmostEqual(minimum_vertical_gap, TIER_PITCH - LINK_THICKNESS, places=12)
+        audit = DIMENSIONS['z_tier_collision_audit']
+        self.assertEqual(audit['pair_sample_count'], pair_samples)
+        self.assertEqual(audit['collision_violations_by_category']['body_vs_body'], 0)
+        self.assertAlmostEqual(audit['minimum_clearance_lower_bound_mm'], minimum_lower_bound, places=9)
+        self.assertIn('conservative capsule/disk', audit['model'])
 
-    def test_generator_collision_metadata_is_conservative_and_nontrivial(self):
+    def test_zero_collisions_for_pins_flanges_crests_and_spacers_in_independent_sweep(self):
+        counts, violations, minimum_bound = independent_fastener_sweep()
+        self.assertEqual(violations, [])
+        self.assertGreaterEqual(minimum_bound, MIN_CLEARANCE - 1e-12)
         audit = DIMENSIONS['z_tier_collision_audit']
         self.assertEqual(audit['collision_violations'], 0)
+        self.assertEqual(audit['collision_violation_pairs'], {})
         self.assertEqual(audit['collision_violation_examples'], [])
-        self.assertEqual(audit['pair_sample_count'], 55 * SOLVER_POSES)
-        self.assertGreater(audit['unconnected_overlap_pair_samples'], 100)
-        self.assertGreater(audit['connected_overlap_pair_samples'], 1000)
-        self.assertIn('conservative capsule/disk', audit['model'])
-        self.assertIn('intentional coaxial fasteners', audit['fastener_note'])
-        self.assertAlmostEqual(audit['minimum_vertical_gap_mm'], TIER_PITCH - LINK_THICKNESS, places=12)
-        self.assertAlmostEqual(audit['top_z_mm'], 35.0, places=12)
+        self.assertEqual(sum(audit['collision_violations_by_category'].values()), 0)
+        self.assertEqual(audit['stand_check_count'], counts['stand'])
+        self.assertEqual(audit['fastener_check_count'], counts['fastener'])
+        self.assertGreater(audit['fastener_check_count'], 100000, 'the fastener sweep must be substantial')
+        self.assertAlmostEqual(audit['minimum_fastener_clearance_lower_bound_mm'], minimum_bound, places=9)
+        self.assertIn('both seating positions', audit['model'])
+        self.assertIn('intentional coaxial fit', audit['fastener_note'])
+
+    def test_sweep_rejects_a_bar_above_the_crank_axle_pin_and_a_bar_in_the_fixed_pivot_span(self):
+        generator = load_generator()
+        original_order = dict(generator.TIER_ORDER)
+        original_bars = tuple(generator.BAR_DEFINITIONS)
+        try:
+            generator.TIER_ORDER = dict(original_order, link_j_zx=1, link_d_yv=4)
+            generator.BAR_DEFINITIONS = tuple(dict(item, tier=generator.TIER_ORDER[item['name']]) for item in original_bars)
+            bar_j_over_axle = generator.collision_audit(SOLVER_POSES)
+            generator.TIER_ORDER = dict(original_order, link_k_zw=1, link_d_yv=5)
+            generator.BAR_DEFINITIONS = tuple(dict(item, tier=generator.TIER_ORDER[item['name']]) for item in original_bars)
+            bar_k_over_pivot = generator.collision_audit(SOLVER_POSES)
+        finally:
+            generator.TIER_ORDER = original_order
+            generator.BAR_DEFINITIONS = original_bars
+        self.assertIn('O pin snap_crest against link_j_zx', bar_j_over_axle['collision_violation_pairs'])
+        self.assertTrue(any(pair.startswith('Y ') and pair.endswith('against link_k_zw')
+                            for pair in bar_k_over_pivot['collision_violation_pairs']),
+                        bar_k_over_pivot['collision_violation_pairs'])
+        self.assertGreater(bar_j_over_axle['collision_violations'], 0)
+        self.assertGreater(bar_k_over_pivot['collision_violations'], 0)
+        self.assertEqual(generator.collision_audit(SOLVER_POSES)['collision_violations'], 0)
+
+    def test_sweep_rejects_a_low_tier_0_and_a_shallow_counterbore(self):
+        generator = load_generator()
+        original_gap = generator.BASE_TO_TIER0_GAP_MM
+        original_depth = generator.COUNTERBORE_DEPTH_MM
+        try:
+            generator.BASE_TO_TIER0_GAP_MM = 0.6
+            with self.assertRaises(AssertionError):
+                generator.collision_audit(SOLVER_POSES)
+            generator.BASE_TO_TIER0_GAP_MM = original_gap
+            generator.COUNTERBORE_DEPTH_MM = 1.2
+            with self.assertRaises(AssertionError):
+                generator.pin_fit_audit()
+        finally:
+            generator.BASE_TO_TIER0_GAP_MM = original_gap
+            generator.COUNTERBORE_DEPTH_MM = original_depth
+
+    def test_every_pin_is_sized_for_its_stack_and_retains_in_both_seating_states(self):
+        fit = DIMENSIONS['pin_fit']
+        rows = dict((row['joint'], row) for row in fit['joints'])
+        self.assertEqual(sorted(rows), sorted(JOINT_NAMES))
+        for joint in JOINT_NAMES:
+            with self.subTest(joint=joint):
+                stack = independent_stack(joint)
+                row = rows[joint]
+                self.assertEqual(row['fixed'], stack['fixed'])
+                self.assertEqual(row['tiers'], sorted(EXPECTED_TIERS[name] for name in JOINT_BODIES[joint]))
+                self.assertAlmostEqual(row['stack_height_mm'], stack['height'], places=9)
+                # Seated: the ramp starts at the stack top, so the pin is the
+                # stack plus the flange and the 0.67 mm ramp up to the crest.
+                self.assertAlmostEqual(row['pin_overall_height_mm'], stack['height'] + 1.87, places=9)
+                self.assertAlmostEqual(row['seated_flange_z_mm'][1], stack['stack_bottom'], places=9)
+                self.assertAlmostEqual(row['hanging_flange_z_mm'][1], stack['stack_bottom'] - PIN_MAX_DROP, places=9)
+                self.assertAlmostEqual(row['hanging_crest_exposure_mm'], PIN_RAMP_HEIGHT - PIN_MAX_DROP, places=9)
+                self.assertGreater(row['hanging_crest_exposure_mm'], 0.1)
+                self.assertGreater(row['seated_crest_exposure_mm'], 0.6)
+                floor = 0.0 if stack['fixed'] else BASE_THICKNESS
+                self.assertGreaterEqual(row['lowest_flange_z_mm'] - floor, MIN_CLEARANCE)
+                self.assertTrue(row['retains_stack'])
+                if stack['fixed']:
+                    self.assertGreaterEqual(row['counterbore_radial_clearance_mm'], MIN_CLEARANCE)
+        self.assertAlmostEqual(fit['pin_max_drop_mm'], PIN_MAX_DROP, places=12)
 
     def test_conservative_motion_envelope_stays_inside_tabletop_stand(self):
         min_x = -WHEEL_RADIUS
@@ -592,8 +854,10 @@ class ZTierCollisionTests(unittest.TestCase):
         self.assertGreater(min(margins.values()), 6.5)
         meta = DIMENSIONS['motion_envelope_audit']
         self.assertEqual(meta['sample_count'], SOLVER_POSES)
-        self.assertEqual(meta['edge_margins_mm'], margins)
-        self.assertAlmostEqual(meta['minimum_edge_margin_mm'], min(margins.values()), places=12)
+        self.assertEqual(sorted(meta['edge_margins_mm']), sorted(margins))
+        for name, value in margins.items():
+            self.assertAlmostEqual(meta['edge_margins_mm'][name], value, places=9)
+        self.assertAlmostEqual(meta['minimum_edge_margin_mm'], min(margins.values()), places=9)
         self.assertIn('exact crank disk', meta['model'])
 
 
@@ -686,50 +950,122 @@ class BinarySTLTests(unittest.TestCase):
         self.assertGreater(crank['rim_stock_outside_crank_bore_mm'], 4.0)
         self.assertEqual(crank['assembly_z_tier'], 0)
 
-    def test_pin_print_plate_contains_required_snap_pins_and_spacers(self):
+    def test_pin_print_plate_has_one_stack_sized_pin_per_joint_plus_spares(self):
         layout = DIMENSIONS['pin_layout']
-        self.assertEqual(len(layout), 10)
-        kinds = set(item['kind'] for item in layout)
-        for required in ['fixed_o_axle', 'fixed_y_frame', 'crank_z_joint', 'moving_joint_x', 'moving_joint_w', 'moving_joint_v', 'moving_joint_u', 'foot_joint_t']:
-            self.assertIn(required, kinds)
+        self.assertEqual(len(layout), 12)
+        joint_pins = [item for item in layout if not item['spare']]
+        self.assertEqual(len(joint_pins), 8)
+        by_joint = dict((item['joint'], item) for item in joint_pins)
+        self.assertEqual(sorted(by_joint), sorted(JOINT_NAMES))
+        for joint in JOINT_NAMES:
+            with self.subTest(joint=joint):
+                stack = independent_stack(joint)
+                item = by_joint[joint]
+                self.assertAlmostEqual(item['stack_height_mm'], stack['height'], places=9)
+                # Stack height plus the flange and the ramp up to the crest.
+                self.assertAlmostEqual(item['overall_height_mm'], stack['height'] + 1.87, places=9)
+                self.assertGreaterEqual(item['finger_length_mm'], 4.0)
         for item in layout:
             self.assertEqual(item['slot_count'], 4)
-            self.assertEqual(item['finger_width_deg'], 70.0)
-            self.assertEqual(item['slot_width_deg'], 20.0)
-            self.assertGreaterEqual(item['overall_height_mm'], 12.0)
+            self.assertEqual(item['finger_width_deg'], 60.0)
+            self.assertEqual(item['slot_width_deg'], 30.0)
             self.assertAlmostEqual(item['shank_diameter_mm'], 5.0, places=12)
-        shaft_lengths = sorted(set(item['shaft_top_z_mm'] for item in layout))
-        self.assertEqual(shaft_lengths, [10.0, 12.0, 15.0, 17.5, 25.0])
+            self.assertAlmostEqual(item['flange_diameter_mm'], 8.4, places=12)
+            self.assertAlmostEqual(item['flange_thickness_mm'], 1.2, places=12)
+            self.assertAlmostEqual(item['snap_ridge_max_diameter_mm'], 5.9, places=12)
+            self.assertGreaterEqual(item['tip_wall_mm'], 1.2)
+            self.assertGreaterEqual(item['slot_width_at_relief_bore_mm'], 0.4)
+        heights = sorted(set(round(item['overall_height_mm'], 6) for item in layout))
+        self.assertEqual(heights, [7.07, 8.27, 9.87, 12.67, 16.67, 18.27])
 
-    def test_tier_spacing_collar_assortment_is_complete_and_dimensioned(self):
+    def test_pin_mesh_ends_at_its_snap_crest(self):
+        stl = self.stls['strandbeest_snap_pins_print_plate.stl']
+        center = DIMENSIONS['pin_layout'][0]['center_xy_mm']
+        top = DIMENSIONS['pin_layout'][0]['overall_height_mm']
+        radii = []
+        for item in stl['triangles']:
+            for vertex in item['vertices']:
+                radius = math.hypot(vertex[0] - center[0], vertex[1] - center[1])
+                if abs(vertex[2] - top) < 1.0e-4 and radius < 6.0:
+                    radii.append(radius)
+        self.assertGreater(len(radii), 100, 'the crest must be a closed ring of vertices')
+        self.assertLessEqual(max(radii), 2.95 + 1.0e-3, 'no lead-in taper may rise above the crest')
+        self.assertGreaterEqual(min(radii), 0.9 - 1.0e-3)
+
+    def test_spacer_collars_match_the_tier_gaps_of_every_joint(self):
         spacers = DIMENSIONS['spacer_layout']
-        self.assertEqual(len(spacers), 23)
-        heights = sorted(round(item['height_mm'], 8) for item in spacers)
-        expected = sorted(round(value, 8) for value in [0.4] * 10 + [3.2] * 5 + [6.0] * 2 + [8.8] * 2 + [6.2] * 2 + [0.6] * 2)
-        self.assertEqual(heights, expected)
-        required_totals = {}
-        included_totals = {}
+        required = {}
+        heights = {}
+        for joint in JOINT_NAMES:
+            tiers = sorted(EXPECTED_TIERS[name] for name in JOINT_BODIES[joint])
+            if joint in FIXED_JOINTS:
+                kind = 'fixed_%s_base_spacer' % joint.lower()
+                required[kind] = 1
+                heights[kind] = tier_bottom(tiers[0]) - BASE_THICKNESS
+            for lower, upper in zip(tiers, tiers[1:]):
+                empty = upper - lower - 1
+                kind = 'tier_gap_shim' if empty == 0 else {1: 'one', 2: 'two', 3: 'three'}[empty] + '_empty_pitch_spacer'
+                required[kind] = required.get(kind, 0) + 1
+                heights[kind] = tier_bottom(upper) - tier_top(lower)
+        self.assertEqual(required, {
+            'fixed_o_base_spacer': 1, 'fixed_y_base_spacer': 1,
+            'three_empty_pitch_spacer': 1, 'tier_gap_shim': 13,
+        })
+        self.assertEqual(DIMENSIONS['spacer_required_counts'], required)
+        self.assertAlmostEqual(heights['fixed_o_base_spacer'], 2.4, places=12)
+        self.assertAlmostEqual(heights['fixed_y_base_spacer'], 5.2, places=12)
+        self.assertAlmostEqual(heights['three_empty_pitch_spacer'], 8.8, places=12)
+        self.assertAlmostEqual(heights['tier_gap_shim'], 0.4, places=12)
+        self.assertEqual(len(spacers), 22)
+        included = {}
         for item in spacers:
-            self.assertAlmostEqual(item['outer_diameter_mm'], 8.1, places=12)
-            self.assertAlmostEqual(item['inner_diameter_mm'], 5.7, places=12)
-            self.assertGreaterEqual(item['pin_radial_clearance_mm'], MIN_CLEARANCE)
-            key = item['kind']
-            required_totals[key] = item['required_count']
-            included_totals[key] = included_totals.get(key, 0) + 1
-        self.assertEqual(required_totals['tier_gap_shim'], 8)
-        self.assertEqual(included_totals['tier_gap_shim'], 10)
-        self.assertEqual(required_totals['two_empty_pitch_spacer'], 4)
-        self.assertEqual(included_totals['two_empty_pitch_spacer'], 5)
+            with self.subTest(part=item['part']):
+                self.assertAlmostEqual(item['outer_diameter_mm'], 8.1, places=12)
+                self.assertAlmostEqual(item['inner_diameter_mm'], 5.7, places=12)
+                self.assertGreaterEqual(item['radial_wall_mm'], 1.2)
+                self.assertGreaterEqual(item['pin_radial_clearance_mm'], MIN_CLEARANCE)
+                self.assertAlmostEqual(item['height_mm'], heights[item['kind']], places=12)
+                self.assertEqual(item['required_count'], required[item['kind']])
+                included[item['kind']] = included.get(item['kind'], 0) + 1
+        self.assertEqual(included['tier_gap_shim'], 16)
+        for kind, count in included.items():
+            self.assertGreaterEqual(count, required[kind])
 
-    def test_generator_output_is_byte_deterministic(self):
-        before = dict((name, hashlib.sha256((CAD / name).read_bytes()).hexdigest()) for name in STL_NAMES)
-        before_dimensions = hashlib.sha256((CAD / 'dimensions.json').read_bytes()).hexdigest()
-        result = generate_artifacts()
-        self.assertEqual(result.returncode, 0)
-        after = dict((name, hashlib.sha256((CAD / name).read_bytes()).hexdigest()) for name in STL_NAMES)
-        after_dimensions = hashlib.sha256((CAD / 'dimensions.json').read_bytes()).hexdigest()
-        self.assertEqual(before, after)
-        self.assertEqual(before_dimensions, after_dimensions)
+    def test_stand_has_a_counterbore_under_each_fixed_pivot(self):
+        stl = self.stls['strandbeest_tabletop_stand.stl']
+        base = DIMENSIONS['baseplate']
+        self.assertEqual([bore['joint'] for bore in base['counterbores']], ['O', 'Y'])
+        centers = (base['crank_axle_O_center_mm'], base['fixed_pivot_Y_center_mm'])
+        for bore, center in zip(base['counterbores'], centers):
+            with self.subTest(joint=bore['joint']):
+                self.assertEqual(bore['center_mm'], center)
+                self.assertAlmostEqual(bore['radius_mm'], COUNTERBORE_RADIUS, places=12)
+                self.assertAlmostEqual(bore['depth_mm'], COUNTERBORE_DEPTH, places=12)
+                self.assertGreaterEqual(bore['flange_radial_clearance_mm'], MIN_CLEARANCE)
+                self.assertGreaterEqual(bore['lowest_flange_z_mm'], MIN_CLEARANCE)
+                rings = {}
+                for item in stl['triangles']:
+                    for vertex in item['vertices']:
+                        radius = math.hypot(vertex[0] - center[0], vertex[1] - center[1])
+                        if radius < 4.8:
+                            rings.setdefault(round(vertex[2], 4), set()).add(round(radius, 3))
+                # The bottom face opens into the counterbore, a ring forms the
+                # pocket ceiling, and only the pivot bore reaches the top face.
+                self.assertEqual(rings[0.0], {4.6})
+                self.assertEqual(rings[2.4], {2.823, 4.6})
+                self.assertEqual(rings[4.0], {2.823})
+                self.assertEqual(sorted(rings), [0.0, 2.4, 4.0])
+
+    def test_generator_output_is_byte_deterministic_and_matches_the_checked_in_artifacts(self):
+        checked_in = artifact_hashes()
+        first = generate_artifacts()
+        second = generate_artifacts()
+        for name in GENERATED_NAMES:
+            with self.subTest(file=name):
+                first_hash = hashlib.sha256((first / name).read_bytes()).hexdigest()
+                second_hash = hashlib.sha256((second / name).read_bytes()).hexdigest()
+                self.assertEqual(first_hash, second_hash, 'two fresh generations differ')
+                self.assertEqual(first_hash, checked_in[name], 'checked-in %s is stale' % name)
 
 
 class OfflineStudioTests(unittest.TestCase):
@@ -824,6 +1160,29 @@ class OfflineStudioTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, self.html)
 
+    def test_browser_audit_values_are_computed_not_pasted(self):
+        # The page must not carry pasted audit constants; it has to run its own
+        # sweep over bodies, stand, pins, flanges and spacers.
+        for token in [
+            'function runClosureAudit(', 'function runCollisionAudit(', 'function pinEnvelope(',
+            'function jointSpacers(', 'const closureAudit = runClosureAudit(360);',
+            'const collisionAudit = runCollisionAudit(360);',
+            'elements.auditClosure.textContent = closureAudit.maxLinkError',
+            'elements.auditCollision.textContent = collisionAudit.violations',
+            "'0 / 19800 pair-samples'", "'3.552714e-14 mm / 360'",
+        ]:
+            with self.subTest(token=token):
+                if token.startswith("'"):
+                    self.assertNotIn(token.strip("'"), self.html)
+                else:
+                    self.assertIn(token, self.html)
+        self.assertIn('computed here', self.html)
+        self.assertIn('Six z tiers', self.html)
+        self.assertNotIn('Eleven unique z tiers', self.html)
+        self.assertIn('const BASE_TO_TIER0_GAP = 2.4;', self.html)
+        self.assertIn('link_k_zw: 5', self.html)
+        self.assertIn('link_d_yv: 1', self.html)
+
     def test_headless_chrome_executes_studio_when_available(self):
         candidates = [
             Path('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),
@@ -833,7 +1192,7 @@ class OfflineStudioTests(unittest.TestCase):
         if chrome is None:
             self.skipTest('Chrome or Chromium is not installed for the optional browser smoke test')
         command = [
-            str(chrome), '--headless=new', '--disable-gpu', '--no-first-run',
+            str(chrome), '--headless=new', '--mute-audio', '--disable-gpu', '--no-first-run',
             '--no-default-browser-check', '--disable-background-networking',
             '--dump-dom', (ROOT / 'index.html').resolve().as_uri(),
         ]
@@ -842,7 +1201,12 @@ class OfflineStudioTests(unittest.TestCase):
         dom = result.stdout
         self.assertIn('0.615833', dom)
         self.assertIn('CV 7.49%', dom)
-        self.assertIn('0 / 19800 pair-samples', dom)
+        audit = DIMENSIONS['z_tier_collision_audit']
+        # The browser computes these counts itself; they must equal the Python audit.
+        self.assertIn('0 / %s body-pair samples' % format(audit['pair_sample_count'], ','), dom)
+        checks = audit['stand_check_count'] + audit['fastener_check_count']
+        self.assertIn('0 / %s stand and fastener checks' % format(checks, ','), dom)
+        self.assertIn('mm / 360 poses, inside the 1e-12 mm bound: true', dom)
         self.assertIn('Offline solver ready', dom)
         self.assertIn('z bottom', dom)
 
@@ -864,7 +1228,7 @@ class OfflineStudioTests(unittest.TestCase):
             harness_path = Path(temporary) / 'svg_harness.html'
             harness_path.write_text(harness, encoding='utf-8')
             command = [
-                str(chrome), '--headless=new', '--disable-gpu', '--no-first-run',
+                str(chrome), '--headless=new', '--mute-audio', '--disable-gpu', '--no-first-run',
                 '--no-default-browser-check', '--disable-background-networking',
                 '--dump-dom', harness_path.resolve().as_uri(),
             ]
@@ -901,6 +1265,8 @@ class OpenSCADReferenceTests(unittest.TestCase):
             'f = 39.4', 'g = 36.7', 'h = 65.7', 'i_len = 49.0', 'j = 50.0',
             'k = 61.9', 'l = 7.8', 'm = 15.0',
             'tier_pitch = 2.8', 'link_thickness = 2.4', 'pin_radial_clearance = 0.32',
+            'base_to_tier0_gap = 2.4', 'counterbore_depth = 2.4', 'counterbore_r = 4.6',
+            'tier_d = 1', 'tier_k = 5', 'tier_j = 4', 'slot_width_deg = 30',
             'function circle_intersection', 'function xpos(theta)', 'function tpos(theta)',
             'module binary_link', 'module crank_wheel', 'module tabletop_stand',
             'module assembly_pose', 'module pins_print_plate', 'part = "assembly"',
@@ -970,9 +1336,11 @@ class DocumentationHonestyTests(unittest.TestCase):
         for name in STL_NAMES:
             with self.subTest(name=name):
                 self.assertIn('`' + name + '`', self.readme)
+        audit = DIMENSIONS['z_tier_collision_audit']
         for token in [
-            '0 / 19,800', '3.552713678800501e-14', '9.769962616701378e-15',
-            '61.5833%', '22.4572 mm', '7.49%', '180 x 180 mm',
+            '0 / 19,800', '1e-12 mm', '61.5833%', '22.4572 mm', '7.49%', '180 x 180 mm',
+            'six z tiers', 'counterbore', '2.4 mm above the stand',
+            format(audit['fastener_check_count'] + audit['stand_check_count'], ','),
         ]:
             with self.subTest(token=token):
                 self.assertIn(token, self.readme)
@@ -1018,9 +1386,54 @@ class RepositoryHygieneTests(unittest.TestCase):
         raw = (CAD / 'dimensions.json').read_bytes()
         raw.decode('ascii')
         self.assertTrue(raw.endswith(b'\n'))
-        self.assertEqual(DIMENSIONS['schema'], 'strandbeest-linkage-lab.dimensions.v1')
+        self.assertEqual(DIMENSIONS['schema'], 'strandbeest-linkage-lab.dimensions.v2')
         self.assertEqual(DIMENSIONS['units'], 'mm')
         self.assertIn('CAD-render-only', DIMENSIONS['documentation_posture'])
+        self.assertEqual(DIMENSIONS['reporting']['float_significant_digits'], 12)
+
+    def test_published_floats_are_rounded_so_the_report_does_not_depend_on_the_python_build(self):
+        def floats(value):
+            if isinstance(value, bool):
+                return
+            if isinstance(value, float):
+                yield value
+            elif isinstance(value, dict):
+                for item in value.values():
+                    for found in floats(item):
+                        yield found
+            elif isinstance(value, list):
+                for item in value:
+                    for found in floats(item):
+                        yield found
+        published = list(floats(DIMENSIONS))
+        self.assertGreater(len(published), 500)
+        for value in published:
+            # A value with more digits would not round-trip through 12 significant digits.
+            self.assertEqual(float('%.12g' % value), value, '%r carries more than 12 significant digits' % value)
+        # Rounding must also have removed the classic last-bit artefacts.
+        text = (CAD / 'dimensions.json').read_text(encoding='ascii')
+        self.assertNotIn('0.3999999999999999', text)
+        self.assertNotIn('49.99999999999999', text)
+
+    def test_every_tracked_text_file_is_ascii(self):
+        text_suffixes = ('.md', '.html', '.py', '.scad', '.json')
+        checked = 0
+        for path in sorted(ROOT.rglob('*')):
+            if not path.is_file() or '.git' in path.parts or '__pycache__' in path.parts:
+                continue
+            if path.suffix in text_suffixes or path.name in ('LICENSE', '.gitignore'):
+                with self.subTest(file=str(path.relative_to(ROOT))):
+                    path.read_bytes().decode('ascii')
+                checked += 1
+        self.assertGreaterEqual(checked, 10)
+
+    def test_license_carries_the_mit_text_and_the_triangulator_notice(self):
+        license_text = (ROOT / 'LICENSE').read_text(encoding='utf-8')
+        self.assertIn('MIT License', license_text)
+        self.assertIn('ISC License', license_text)
+        self.assertIn('earcut', license_text)
+        generator = (CAD / 'generate_strandbeest.py').read_text(encoding='utf-8')
+        self.assertIn('ISC-licensed', generator)
 
 
 if __name__ == '__main__':

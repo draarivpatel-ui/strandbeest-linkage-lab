@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="light dark">
-<title>StrandbeestLab — Theo Jansen 11-Bar Gait-Locus Studio</title>
+<title>StrandbeestLab - Theo Jansen 11-Bar Gait-Locus Studio</title>
 <style>
 :root {
   --bg: #08111f;
@@ -219,8 +219,8 @@ footer { padding: 24px 0 36px; color: var(--muted); font-size: 0.9rem; }
       <h2 id="audit-title">Local gait audit</h2>
     </div>
     <div class="audit-grid">
-      <div class="metric good"><span>max closure residual / 360 poses</span><strong id="auditClosure">loading</strong></div>
-      <div class="metric good"><span>collision violations / pair-samples</span><strong id="auditCollision">loading</strong></div>
+      <div class="metric good"><span>max closure residual / 360 poses (computed here)</span><strong id="auditClosure">loading</strong></div>
+      <div class="metric good"><span>collisions / samples, bodies, pins, flanges and spacers (computed here)</span><strong id="auditCollision">loading</strong></div>
       <div class="metric"><span>flat-stride stance fraction</span><strong id="auditStance">loading</strong></div>
       <div class="metric warn"><span>central-stance speed variation</span><strong id="auditVelocity">loading</strong></div>
     </div>
@@ -231,7 +231,7 @@ footer { padding: 24px 0 36px; color: var(--muted); font-size: 0.9rem; }
       <div class="stage-head">
         <div>
           <h2>Gait-locus mechanism view</h2>
-          <p>Exact circle-intersection pose solver; colors follow the eleven z tiers.</p>
+          <p>Exact circle-intersection pose solver; colors follow the six z tiers.</p>
         </div>
         <span class="badge">zero network</span>
       </div>
@@ -242,9 +242,9 @@ footer { padding: 24px 0 36px; color: var(--muted); font-size: 0.9rem; }
           <label for="thetaSlider">Crank angle scrub</label>
           <div class="angle-row">
             <input id="thetaSlider" type="range" min="0" max="359.9" step="0.1" value="38">
-            <output class="pill" id="thetaOutput" for="thetaSlider">38.0°</output>
+            <output class="pill" id="thetaOutput" for="thetaSlider">38.0 deg</output>
           </div>
-          <label for="speedSlider" style="margin-top:12px">Free-run crank speed <output id="speedOutput">24°/s</output></label>
+          <label for="speedSlider" style="margin-top:12px">Free-run crank speed <output id="speedOutput">24 deg/s</output></label>
           <input id="speedSlider" type="range" min="6" max="90" step="1" value="24">
         </div>
         <div class="button-row" aria-label="animation controls">
@@ -266,7 +266,7 @@ footer { padding: 24px 0 36px; color: var(--muted); font-size: 0.9rem; }
           <div class="metric-grid" style="margin-top:14px">
             <div class="metric"><span>foot T x</span><strong id="footXReadout">loading</strong></div>
             <div class="metric"><span>foot T y</span><strong id="footYReadout">loading</strong></div>
-            <div class="metric"><span>current dx/dθ</span><strong id="velocityReadout">loading</strong></div>
+            <div class="metric"><span>current dx/dtheta</span><strong id="velocityReadout">loading</strong></div>
             <div class="metric good"><span>pose closure residual</span><strong id="closureReadout">loading</strong></div>
             <div class="metric"><span>vertical lift height</span><strong id="liftReadout">loading</strong></div>
             <div class="metric"><span>stance horizontal travel</span><strong id="travelReadout">loading</strong></div>
@@ -289,9 +289,9 @@ footer { padding: 24px 0 36px; color: var(--muted); font-size: 0.9rem; }
 
         <section class="card pad" aria-labelledby="tier-title">
           <p class="eyebrow">collision avoidance stack</p>
-          <h2 id="tier-title">Eleven unique z tiers</h2>
+          <h2 id="tier-title">Six z tiers</h2>
           <table>
-            <thead><tr><th>tier</th><th>rigid body</th><th>z bottom</th></tr></thead>
+            <thead><tr><th>tier</th><th>rigid bodies</th><th>z bottom</th></tr></thead>
             <tbody id="tierTableBody"></tbody>
           </table>
         </section>
@@ -303,16 +303,16 @@ footer { padding: 24px 0 36px; color: var(--muted); font-size: 0.9rem; }
     <article class="card pad">
       <p class="eyebrow">exact proportions</p>
       <h2>Theo Jansen holy numbers</h2>
-      <p class="note">The studio uses a uniform scale of exactly 1.0 mm per dimensionless Jansen unit. O is the crank axle, Y is the fixed pivot at (−a,−l), Z is the crank pin, and T is the foot tip.</p>
+      <p class="note">The studio uses a uniform scale of exactly 1.0 mm per dimensionless Jansen unit. O is the crank axle, Y is the fixed pivot at (-a,-l), Z is the crank pin, and T is the foot tip.</p>
       <table>
         <thead><tr><th>letter</th><th>length</th><th>connection</th></tr></thead>
         <tbody>
           <tr><td>a, l</td><td>38.0, 7.8 mm</td><td>fixed offsets locating Y relative to O</td></tr>
-          <tr><td>m</td><td>15.0 mm</td><td>O–Z crank-wheel offset</td></tr>
-          <tr><td>j / k</td><td>50.0 / 61.9 mm</td><td>Z–X / Z–W</td></tr>
-          <tr><td>b / c / d</td><td>41.5 / 39.3 / 40.1 mm</td><td>Y–X / Y–W / Y–V</td></tr>
-          <tr><td>e / f</td><td>55.8 / 39.4 mm</td><td>X–V / V–U</td></tr>
-          <tr><td>g / h / i</td><td>36.7 / 65.7 / 49.0 mm</td><td>W–U / U–T / W–T</td></tr>
+          <tr><td>m</td><td>15.0 mm</td><td>O-Z crank-wheel offset</td></tr>
+          <tr><td>j / k</td><td>50.0 / 61.9 mm</td><td>Z-X / Z-W</td></tr>
+          <tr><td>b / c / d</td><td>41.5 / 39.3 / 40.1 mm</td><td>Y-X / Y-W / Y-V</td></tr>
+          <tr><td>e / f</td><td>55.8 / 39.4 mm</td><td>X-V / V-U</td></tr>
+          <tr><td>g / h / i</td><td>36.7 / 65.7 / 49.0 mm</td><td>W-U / U-T / W-T</td></tr>
         </tbody>
       </table>
     </article>
@@ -325,7 +325,7 @@ W = lower intersection of circles Z(k), Y(c)
 V = left intersection of circles Y(d), X(e)
 U = left intersection of circles V(f), W(g)
 T = lower intersection of circles U(h), W(i)</pre>
-      <p class="note">The flat-stride stance arc is defined explicitly as the longest contiguous arc in the lowest 15 percent of vertical foot range. Horizontal velocity constancy is measured, not assumed: the chart reports dx/dθ on the central half of that arc after trimming reversal endpoints.</p>
+      <p class="note">The flat-stride stance arc is defined explicitly as the longest contiguous arc in the lowest 15 percent of vertical foot range. Horizontal velocity constancy is measured, not assumed: the chart reports dx/dtheta on the central half of that arc after trimming reversal endpoints.</p>
     </article>
   </section>
 </main>
@@ -348,7 +348,7 @@ const JANSEN = Object.freeze(Object.fromEntries(Object.entries(HOLY).map(([key, 
 const LINK_THICKNESS = 2.4;
 const TIER_PITCH = 2.8;
 const BASE_THICKNESS = 4.0;
-const BASE_TO_TIER0_GAP = 0.6;
+const BASE_TO_TIER0_GAP = 2.4;
 const LINK_BOSS_RADIUS = 5.8;
 const IDEAL_BORE_RADIUS = 2.82;
 const CRANK_WHEEL_RADIUS = 22.5;
@@ -357,34 +357,53 @@ const GAIT_SAMPLES = 3600;
 const DEMO_DURATION_MS = 30000;
 const DEMO_REVOLUTIONS = 2;
 
+// Fastener dimensions shared with cad/generate_strandbeest.py.  The collision
+// audit below models every pin as its flange, shaft and snap crest in both
+// seating positions, and every spacer collar that fills a tier gap.
+const MINIMUM_CLEARANCE = 0.3;
+const CLOSURE_RESIDUAL_BOUND = 1e-12;
+const PIN = Object.freeze({
+  shaftRadius: 2.5, flangeRadius: 4.2, flangeThickness: 1.2,
+  neckRadius: 2.32, crestRadius: 2.95, neckEndOffset: 0.75, crestOffset: 1.42,
+  spacerOuterRadius: 4.05, counterboreRadius: 4.6, counterboreDepth: 2.4
+});
+const BORE_CIRCUMRADIUS = IDEAL_BORE_RADIUS / Math.cos(Math.PI / 64);
+const PIN_RAMP_HEIGHT = PIN.crestOffset - PIN.neckEndOffset;
+const PIN_MAX_DROP = PIN_RAMP_HEIGHT * (BORE_CIRCUMRADIUS - PIN.neckRadius) / (PIN.crestRadius - PIN.neckRadius);
+const FIXED_JOINTS = Object.freeze(['O', 'Y']);
+const JOINTS = Object.freeze(['O', 'Y', 'Z', 'X', 'W', 'V', 'U', 'T']);
+
+// Bars may share a tier when the audit shows their paths stay clear.  Bars j
+// and k both sweep across the crank axle, so neither sits in tier 1 above the
+// crank axle pin, and bar k sits above the reach of the fixed pivot pin.
 const TIER_ORDER = Object.freeze({
   crank_wheel_m: 0,
-  link_j_zx: 1,
+  link_d_yv: 1,
   link_b_yx: 2,
+  link_f_vu: 2,
+  link_i_wt: 2,
   link_e_xv: 3,
-  link_d_yv: 4,
-  link_k_zw: 5,
-  link_c_yw: 6,
-  link_f_vu: 7,
-  link_g_wu: 8,
-  link_i_wt: 9,
-  link_h_ut: 10
+  link_c_yw: 3,
+  link_h_ut: 3,
+  link_g_wu: 4,
+  link_j_zx: 4,
+  link_k_zw: 5
 });
+const TIER_COUNT = 6;
 const TIER_COLORS = [
-  '#67e8f9', '#93c5fd', '#c4b5fd', '#f0abfc', '#fda4af', '#fb7185',
-  '#fb923c', '#facc15', '#a3e635', '#4ade80', '#6ee7b7'
+  '#67e8f9', '#93c5fd', '#c4b5fd', '#f0abfc', '#fb923c', '#6ee7b7'
 ];
 const BAR_DEFINITIONS = Object.freeze([
-  { name: 'link_j_zx', letter: 'j', start: 'Z', end: 'X', tier: 1 },
+  { name: 'link_j_zx', letter: 'j', start: 'Z', end: 'X', tier: 4 },
   { name: 'link_b_yx', letter: 'b', start: 'Y', end: 'X', tier: 2 },
   { name: 'link_e_xv', letter: 'e', start: 'X', end: 'V', tier: 3 },
-  { name: 'link_d_yv', letter: 'd', start: 'Y', end: 'V', tier: 4 },
+  { name: 'link_d_yv', letter: 'd', start: 'Y', end: 'V', tier: 1 },
   { name: 'link_k_zw', letter: 'k', start: 'Z', end: 'W', tier: 5 },
-  { name: 'link_c_yw', letter: 'c', start: 'Y', end: 'W', tier: 6 },
-  { name: 'link_f_vu', letter: 'f', start: 'V', end: 'U', tier: 7 },
-  { name: 'link_g_wu', letter: 'g', start: 'W', end: 'U', tier: 8 },
-  { name: 'link_i_wt', letter: 'i', start: 'W', end: 'T', tier: 9 },
-  { name: 'link_h_ut', letter: 'h', start: 'U', end: 'T', tier: 10 }
+  { name: 'link_c_yw', letter: 'c', start: 'Y', end: 'W', tier: 3 },
+  { name: 'link_f_vu', letter: 'f', start: 'V', end: 'U', tier: 2 },
+  { name: 'link_g_wu', letter: 'g', start: 'W', end: 'U', tier: 4 },
+  { name: 'link_i_wt', letter: 'i', start: 'W', end: 'T', tier: 2 },
+  { name: 'link_h_ut', letter: 'h', start: 'U', end: 'T', tier: 3 }
 ]);
 
 function distance(a, b) {
@@ -530,6 +549,206 @@ function horizontalVelocityAt(thetaDeg) {
 
 function tierBottom(tier) {
   return BASE_THICKNESS + BASE_TO_TIER0_GAP + tier * TIER_PITCH;
+}
+
+function tierTop(tier) {
+  return tierBottom(tier) + LINK_THICKNESS;
+}
+
+function pointSegmentDistance(p, a, b) {
+  const vx = b.x - a.x;
+  const vy = b.y - a.y;
+  const denominator = vx * vx + vy * vy;
+  if (denominator === 0) return distance(p, a);
+  const parameter = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / denominator));
+  return distance(p, point(a.x + parameter * vx, a.y + parameter * vy));
+}
+
+function orientation(a, b, c) {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+function segmentDistance(a, b, c, d) {
+  const crossing = orientation(a, b, c) * orientation(a, b, d) < 0 && orientation(c, d, a) * orientation(c, d, b) < 0;
+  if (crossing) return 0;
+  return Math.min(
+    pointSegmentDistance(a, c, d), pointSegmentDistance(b, c, d),
+    pointSegmentDistance(c, a, b), pointSegmentDistance(d, a, b)
+  );
+}
+
+function mechanismBodies(pose) {
+  const bodies = {
+    crank_wheel_m: { start: pose.O, end: pose.Z, kind: 'disk', radius: CRANK_WHEEL_RADIUS }
+  };
+  BAR_DEFINITIONS.forEach(def => {
+    bodies[def.name] = { start: pose[def.start], end: pose[def.end], kind: 'capsule', radius: LINK_BOSS_RADIUS };
+  });
+  return bodies;
+}
+
+function bodyPointClearance(body, p) {
+  if (body.kind === 'disk') return distance(p, body.start) - body.radius;
+  return pointSegmentDistance(p, body.start, body.end) - body.radius;
+}
+
+function jointStack(joint) {
+  const bodies = [];
+  if (joint === 'O' || joint === 'Z') bodies.push('crank_wheel_m');
+  BAR_DEFINITIONS.forEach(def => {
+    if (def.start === joint || def.end === joint) bodies.push(def.name);
+  });
+  const tiers = bodies.map(name => TIER_ORDER[name]).sort((a, b) => a - b);
+  const fixed = FIXED_JOINTS.includes(joint);
+  return {
+    joint,
+    bodies,
+    tiers,
+    fixed,
+    stackBottom: fixed ? PIN.counterboreDepth : tierBottom(tiers[0]),
+    stackTop: tierTop(tiers[tiers.length - 1])
+  };
+}
+
+// A pin rests with its flange seated or hanging on its snap ramp.  These
+// cylinders cover both positions at once.
+function pinEnvelope(stack) {
+  return [
+    { part: 'flange', radius: PIN.flangeRadius, zBottom: stack.stackBottom - PIN.flangeThickness - PIN_MAX_DROP, zTop: stack.stackBottom },
+    { part: 'shaft', radius: PIN.shaftRadius, zBottom: stack.stackBottom - PIN_MAX_DROP, zTop: stack.stackTop - PIN_MAX_DROP },
+    { part: 'snap_crest', radius: PIN.crestRadius, zBottom: stack.stackTop - PIN_MAX_DROP, zTop: stack.stackTop + PIN_RAMP_HEIGHT }
+  ];
+}
+
+function jointSpacers(stack) {
+  const parts = [];
+  if (stack.fixed) {
+    parts.push({ radius: PIN.spacerOuterRadius, zBottom: BASE_THICKNESS, zTop: tierBottom(stack.tiers[0]) });
+  }
+  for (let index = 0; index < stack.tiers.length - 1; index += 1) {
+    parts.push({ radius: PIN.spacerOuterRadius, zBottom: tierTop(stack.tiers[index]), zTop: tierBottom(stack.tiers[index + 1]) });
+  }
+  return parts;
+}
+
+function runClosureAudit(samples = 360) {
+  let maximum = 0;
+  for (let theta = 0; theta < samples; theta += 1) {
+    maximum = Math.max(maximum, solvePose(theta).maxLinkError);
+  }
+  return { poses: samples, maxLinkError: maximum, boundMm: CLOSURE_RESIDUAL_BOUND, withinBound: maximum < CLOSURE_RESIDUAL_BOUND };
+}
+
+function runCollisionAudit(samples = 360) {
+  const stacks = JOINTS.map(jointStack);
+  const envelopes = stacks.map(pinEnvelope);
+  const spacers = stacks.map(jointSpacers);
+  const boreApothem = BORE_CIRCUMRADIUS * Math.cos(Math.PI / 64);
+  const categories = { body_vs_stand: 0, body_vs_body: 0, fastener_vs_stand: 0, fastener_vs_body: 0, pin_vs_pin: 0 };
+  const fails = (verticalGap, horizontalClearance) => verticalGap < MINIMUM_CLEARANCE && horizontalClearance < MINIMUM_CLEARANCE;
+  let pairSamples = 0;
+  let standChecks = 0;
+  let fastenerChecks = 0;
+  let minimumBodyLowerBound = Infinity;
+  let minimumFastenerLowerBound = Infinity;
+  function countFastener(category, verticalGap, horizontalClearance) {
+    fastenerChecks += 1;
+    minimumFastenerLowerBound = Math.min(minimumFastenerLowerBound, Math.hypot(Math.max(0, horizontalClearance), Math.max(0, verticalGap)));
+    if (fails(verticalGap, horizontalClearance)) categories[category] += 1;
+  }
+  for (let theta = 0; theta < samples; theta += 1) {
+    const pose = solvePose(theta);
+    const bodies = mechanismBodies(pose);
+    const names = Object.keys(bodies);
+    names.forEach(name => {
+      standChecks += 1;
+      if (fails(tierBottom(TIER_ORDER[name]) - BASE_THICKNESS, 0)) categories.body_vs_stand += 1;
+    });
+    for (let i = 0; i < names.length; i += 1) {
+      for (let j = i + 1; j < names.length; j += 1) {
+        const first = bodies[names[i]];
+        const second = bodies[names[j]];
+        const verticalGap = Math.abs(TIER_ORDER[names[i]] - TIER_ORDER[names[j]]) * TIER_PITCH - LINK_THICKNESS;
+        const horizontalClearance = segmentDistance(first.start, first.end, second.start, second.end) - first.radius - second.radius;
+        pairSamples += 1;
+        minimumBodyLowerBound = Math.min(minimumBodyLowerBound, Math.hypot(Math.max(0, horizontalClearance), verticalGap));
+        if (fails(verticalGap, horizontalClearance)) categories.body_vs_body += 1;
+      }
+    }
+    for (let index = 0; index < JOINTS.length; index += 1) {
+      const stack = stacks[index];
+      const jointXy = pose[stack.joint];
+      envelopes[index].concat(spacers[index]).forEach(part => {
+        if (part.part) {
+          // A fixed flange lives in its counterbore, a fixed shaft runs in the
+          // stand bore, and every other pin part must clear the stand top.
+          let verticalGap;
+          let horizontalClearance;
+          if (part.part === 'flange' && stack.fixed) {
+            verticalGap = part.zBottom;
+            horizontalClearance = PIN.counterboreRadius - part.radius;
+          } else if (part.part === 'shaft' && stack.fixed) {
+            verticalGap = 0;
+            horizontalClearance = boreApothem - part.radius;
+          } else {
+            verticalGap = part.zBottom - BASE_THICKNESS;
+            horizontalClearance = 0;
+          }
+          countFastener('fastener_vs_stand', verticalGap, horizontalClearance);
+          if (part.part === 'flange' && stack.fixed && part.zTop > PIN.counterboreDepth + 1e-9) {
+            fastenerChecks += 1;
+            categories.fastener_vs_stand += 1;
+          }
+        }
+        names.forEach(name => {
+          if (stack.bodies.includes(name)) return;
+          const bodyBottom = tierBottom(TIER_ORDER[name]);
+          const bodyTop = tierTop(TIER_ORDER[name]);
+          const verticalGap = Math.max(part.zBottom - bodyTop, bodyBottom - part.zTop);
+          const horizontalClearance = bodyPointClearance(bodies[name], jointXy) - part.radius;
+          countFastener('fastener_vs_body', verticalGap, horizontalClearance);
+        });
+      });
+    }
+    for (let i = 0; i < JOINTS.length; i += 1) {
+      for (let j = i + 1; j < JOINTS.length; j += 1) {
+        envelopes[i].forEach(firstPart => {
+          envelopes[j].forEach(secondPart => {
+            const overlap = Math.min(firstPart.zTop, secondPart.zTop) - Math.max(firstPart.zBottom, secondPart.zBottom);
+            if (overlap <= 0) return;
+            countFastener('pin_vs_pin', 0, distance(pose[JOINTS[i]], pose[JOINTS[j]]) - firstPart.radius - secondPart.radius);
+          });
+        });
+      }
+    }
+  }
+  const violations = Object.values(categories).reduce((sum, value) => sum + value, 0);
+  return {
+    poses: samples,
+    pairSamples,
+    standChecks,
+    fastenerChecks,
+    violations,
+    violationsByCategory: categories,
+    minimumBodyLowerBound,
+    minimumFastenerLowerBound
+  };
+}
+
+const BODY_LETTERS = Object.freeze(Object.fromEntries(
+  [['crank_wheel_m', 'm']].concat(BAR_DEFINITIONS.map(def => [def.name, def.letter]))
+));
+const TIER_OCCUPANTS = Object.freeze(Array.from({ length: TIER_COUNT }, (_value, tier) =>
+  Object.keys(TIER_ORDER).filter(name => TIER_ORDER[name] === tier).sort().map(name => BODY_LETTERS[name]).join(', ')
+));
+
+function tierLabel(tier) {
+  if (tier === 0) return 'm crank wheel';
+  return TIER_OCCUPANTS[tier] + (TIER_OCCUPANTS[tier].includes(',') ? ' links' : ' link');
+}
+
+function formatCount(value) {
+  return value.toLocaleString('en-US');
 }
 
 function formatNumber(value, digits) {
@@ -743,7 +962,7 @@ function drawMechanism(pose) {
   ctx.fillText('EXACT JANSEN POSE', 38, 38);
   ctx.fillStyle = '#edf6ff';
   ctx.font = '600 13px ui-sans-serif, system-ui, sans-serif';
-  ctx.fillText('theta = ' + thetaDeg.toFixed(1) + '°   closure = ' + pose.maxLinkError.toExponential(2) + ' mm', 38, 59);
+  ctx.fillText('theta = ' + thetaDeg.toFixed(1) + ' deg   closure = ' + pose.maxLinkError.toExponential(2) + ' mm', 38, 59);
   ctx.fillStyle = '#9cb0ca';
   ctx.fillText('green locus segment = lowest-15% stance arc', 38, 79);
   ctx.restore();
@@ -753,18 +972,14 @@ function drawMechanism(pose) {
     ctx.save();
     ctx.fillStyle = 'rgba(7, 16, 30, 0.72)';
     ctx.strokeStyle = 'rgba(46, 64, 94, 0.9)';
-    drawRoundedRectPath(ctx, x0 - 14, 20, canvas.width - x0 - 12, 340, 14);
+    drawRoundedRectPath(ctx, x0 - 14, 20, canvas.width - x0 - 12, 236, 14);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#67e8f9';
     ctx.font = '850 12px ui-sans-serif, system-ui, sans-serif';
     ctx.fillText('Z-TIER ORDER', x0, 42);
     ctx.font = '650 12px ui-sans-serif, system-ui, sans-serif';
-    const rows = [
-      [0, 'm crank wheel'], [1, 'j Z-X'], [2, 'b Y-X'], [3, 'e X-V'],
-      [4, 'd Y-V'], [5, 'k Z-W'], [6, 'c Y-W'], [7, 'f V-U'],
-      [8, 'g W-U'], [9, 'i W-T'], [10, 'h U-T']
-    ];
+    const rows = Array.from({ length: TIER_COUNT }, (_value, tier) => [tier, tierLabel(tier)]);
     rows.forEach((row, index) => {
       const y = 64 + index * 24;
       ctx.fillStyle = TIER_COLORS[row[0]];
@@ -775,7 +990,7 @@ function drawMechanism(pose) {
       ctx.fillText('z' + row[0] + '  ' + row[1] + '   bottom ' + tierBottom(row[0]).toFixed(1) + ' mm', x0 + 18, y);
     });
     ctx.fillStyle = '#9cb0ca';
-    ctx.fillText('adjacent air gap: ' + (TIER_PITCH - LINK_THICKNESS).toFixed(2) + ' mm', x0, 334);
+    ctx.fillText('adjacent air gap: ' + (TIER_PITCH - LINK_THICKNESS).toFixed(2) + ' mm', x0, 64 + TIER_COUNT * 24 + 14);
     ctx.restore();
   }
 }
@@ -834,7 +1049,7 @@ function drawChart() {
     const x = xmap(deg);
     ctx.strokeStyle = 'rgba(156, 176, 202, 0.13)';
     drawLine(ctx, [x, top], [x, bottom]);
-    ctx.fillText(String(deg) + '°', x - 10, bottom + 18);
+    ctx.fillText(String(deg) + ' deg', x - 10, bottom + 18);
   }
   for (let fraction = 0; fraction <= 1; fraction += 0.25) {
     const y = yNormalized(fraction);
@@ -847,7 +1062,7 @@ function drawChart() {
     ctx.fillText(String(velocity), width - 52, y + 4);
   }
   ctx.fillText('normalized height', 12, top - 7);
-  ctx.fillText('dx/dθ mm/rad', width - 118, top - 7);
+  ctx.fillText('dx/dtheta mm/rad', width - 118, top - 7);
 
   // Foot-height curve.
   ctx.strokeStyle = '#60a5fa';
@@ -900,7 +1115,7 @@ function drawChart() {
   ctx.lineWidth = 2;
   drawLine(ctx, [cursorX, top], [cursorX, bottom]);
   ctx.fillStyle = '#fb923c';
-  ctx.fillText('θ', cursorX + 4, top + 12);
+  ctx.fillText('theta', cursorX + 4, top + 12);
 
   ctx.fillStyle = '#9cb0ca';
   ctx.fillText('dark green band: central half of stance used for speed constancy; endpoint reversal regions are trimmed', left, height - 9);
@@ -970,14 +1185,14 @@ function exportSvg() {
 
 function updateReadouts(pose) {
   const velocity = horizontalVelocityAt(thetaDeg);
-  elements.thetaOutput.value = thetaDeg.toFixed(1) + '°';
+  elements.thetaOutput.value = thetaDeg.toFixed(1) + ' deg';
   elements.footXReadout.textContent = pose.T.x.toFixed(4) + ' mm';
   elements.footYReadout.textContent = pose.T.y.toFixed(4) + ' mm';
   elements.velocityReadout.textContent = velocity.toFixed(3) + ' mm/rad';
   elements.closureReadout.textContent = pose.maxLinkError.toExponential(3) + ' mm';
   elements.liftReadout.textContent = gait.lift.toFixed(4) + ' mm';
   elements.travelReadout.textContent = gait.horizontalTravel.toFixed(4) + ' mm';
-  elements.stanceReadout.textContent = gait.fraction.toFixed(6) + ' of cycle (' + gait.crankAngleDeg.toFixed(1) + '° crank angle), lowest 15% height band';
+  elements.stanceReadout.textContent = gait.fraction.toFixed(6) + ' of cycle (' + gait.crankAngleDeg.toFixed(1) + ' deg crank angle), lowest 15% height band';
 }
 
 function render() {
@@ -1005,7 +1220,7 @@ function startDemo() {
   elements.playButton.disabled = true;
   elements.speedSlider.disabled = true;
   elements.thetaSlider.disabled = true;
-  elements.statusLine.textContent = '30 s judge demo running: exactly two crank revolutions from theta 0°, with live gait-locus and velocity tracing.';
+  elements.statusLine.textContent = '30 s judge demo running: exactly two crank revolutions from theta 0 deg, with live gait-locus and velocity tracing.';
   requestRedraw();
 }
 
@@ -1033,7 +1248,7 @@ function cancelDemo() {
   elements.speedSlider.disabled = false;
   elements.thetaSlider.disabled = false;
   elements.thetaSlider.value = thetaDeg.toFixed(1);
-  elements.statusLine.textContent = 'Judge demo canceled at theta ' + thetaDeg.toFixed(1) + '°. Replay restarts the deterministic 30 s sequence from theta 0°.';
+  elements.statusLine.textContent = 'Judge demo canceled at theta ' + thetaDeg.toFixed(1) + ' deg. Replay restarts the deterministic 30 s sequence from theta 0 deg.';
   requestRedraw();
 }
 
@@ -1048,7 +1263,7 @@ function animationFrame(timestamp) {
       finishDemo();
     } else {
       thetaDeg = (360 * DEMO_REVOLUTIONS * elapsed / DEMO_DURATION_MS) % 360;
-      elements.thetaOutput.value = thetaDeg.toFixed(1) + '°';
+      elements.thetaOutput.value = thetaDeg.toFixed(1) + ' deg';
       requestRedraw();
     }
   } else if (playing) {
@@ -1064,17 +1279,21 @@ function animationFrame(timestamp) {
   window.requestAnimationFrame(animationFrame);
 }
 
+// Every audit value on this page is computed here, in this browser session,
+// with the same conservative model as cad/generate_strandbeest.py.
+const closureAudit = runClosureAudit(360);
+const collisionAudit = runCollisionAudit(360);
+
 function populateStaticAudit() {
-  elements.auditClosure.textContent = '3.552714e-14 mm / 360';
-  elements.auditCollision.textContent = '0 / 19800 pair-samples';
-  elements.auditStance.textContent = gait.fraction.toFixed(6) + ' (' + gait.crankAngleDeg.toFixed(1) + '°)';
+  elements.auditClosure.textContent = closureAudit.maxLinkError.toExponential(2) + ' mm / ' + closureAudit.poses
+    + ' poses, inside the 1e-12 mm bound: ' + closureAudit.withinBound;
+  elements.auditCollision.textContent = collisionAudit.violations + ' / ' + formatCount(collisionAudit.pairSamples)
+    + ' body-pair samples, ' + collisionAudit.violations + ' / ' + formatCount(collisionAudit.standChecks + collisionAudit.fastenerChecks)
+    + ' stand and fastener checks';
+  elements.auditStance.textContent = gait.fraction.toFixed(6) + ' (' + gait.crankAngleDeg.toFixed(1) + ' deg)';
   elements.auditVelocity.textContent = 'CV ' + formatPercent(gait.velocityCv, 2) + '; max deviation ' + gait.velocityMaxDeviationPercent.toFixed(2) + '%';
-  elements.tierTableBody.innerHTML = [
-    [0, 'm crank wheel', 'O–Z'], [1, 'j link', 'Z–X'], [2, 'b link', 'Y–X'],
-    [3, 'e link', 'X–V'], [4, 'd link', 'Y–V'], [5, 'k link', 'Z–W'],
-    [6, 'c link', 'Y–W'], [7, 'f link', 'V–U'], [8, 'g link', 'W–U'],
-    [9, 'i link', 'W–T'], [10, 'h link', 'U–T']
-  ].map(row => '<tr><td><span class="swatch" style="background:' + TIER_COLORS[row[0]] + '"></span>' + row[0] + '</td><td>' + row[1] + ' ' + row[2] + '</td><td>' + tierBottom(row[0]).toFixed(1) + ' mm</td></tr>').join('');
+  elements.tierTableBody.innerHTML = Array.from({ length: TIER_COUNT }, (_value, tier) => [tier, tierLabel(tier)])
+    .map(row => '<tr><td><span class="swatch" style="background:' + TIER_COLORS[row[0]] + '"></span>' + row[0] + '</td><td>' + row[1] + '</td><td>' + tierBottom(row[0]).toFixed(1) + ' mm</td></tr>').join('');
 }
 
 elements.thetaSlider.addEventListener('input', () => {
@@ -1086,7 +1305,7 @@ elements.thetaSlider.addEventListener('input', () => {
 });
 elements.speedSlider.addEventListener('input', () => {
   speedDegPerSec = Number(elements.speedSlider.value);
-  elements.speedOutput.value = String(speedDegPerSec) + '°/s';
+  elements.speedOutput.value = String(speedDegPerSec) + ' deg/s';
 });
 elements.playButton.addEventListener('click', () => {
   setPlaying(!playing);
@@ -1098,7 +1317,7 @@ elements.resetButton.addEventListener('click', () => {
   thetaDeg = 38.0;
   elements.thetaSlider.value = '38';
   setPlaying(false);
-  elements.statusLine.textContent = 'Reset to the 38° assembly-preview pose.';
+  elements.statusLine.textContent = 'Reset to the 38 deg assembly-preview pose.';
   requestRedraw();
 });
 elements.demoButton.addEventListener('click', startDemo);
@@ -1111,7 +1330,7 @@ elements.exportButton.addEventListener('click', exportSvg);
 
 populateStaticAudit();
 render();
-elements.statusLine.textContent = 'Offline solver ready. Exact locus sampled at 3600 poses; CAD closure audit covers exactly 360 one-degree crank poses.';
+elements.statusLine.textContent = 'Offline solver ready. Exact locus sampled at 3600 poses; the browser audit swept 360 one-degree crank poses for bodies, stand, pins, flanges and spacers.';
 window.requestAnimationFrame(animationFrame);
 
 window.strandbeestLab = Object.freeze({
@@ -1122,10 +1341,20 @@ window.strandbeestLab = Object.freeze({
   gait,
   tierOrder: TIER_ORDER,
   buildSvg,
+  runClosureAudit,
+  runCollisionAudit,
   audit: Object.freeze({
-    closurePoses: 360,
-    collisionPairSamples: 19800,
-    collisionViolations: 0,
+    closurePoses: closureAudit.poses,
+    maxClosureResidualMm: closureAudit.maxLinkError,
+    closureResidualBoundMm: closureAudit.boundMm,
+    closureWithinBound: closureAudit.withinBound,
+    bodyPairSamples: collisionAudit.pairSamples,
+    standChecks: collisionAudit.standChecks,
+    fastenerChecks: collisionAudit.fastenerChecks,
+    collisionViolations: collisionAudit.violations,
+    collisionViolationsByCategory: Object.freeze({ ...collisionAudit.violationsByCategory }),
+    minimumBodyLowerBoundMm: collisionAudit.minimumBodyLowerBound,
+    minimumFastenerLowerBoundMm: collisionAudit.minimumFastenerLowerBound,
     minimumTierAirGapMm: TIER_PITCH - LINK_THICKNESS,
     generatedLocally: true
   })

@@ -1112,7 +1112,9 @@ class OfflineStudioTests(unittest.TestCase):
             r'cdn\.',
             r'googleapis',
         ]
-        remainder = self.html
+        canonical_tag = '<link rel="canonical" href="' + CANONICAL_URL + '" />'
+        self.assertEqual(self.html.count(canonical_tag), 1)
+        remainder = self.html.replace(canonical_tag, '')
         for tag in SOCIAL_CARD_TAGS:
             self.assertEqual(remainder.count(tag), 1, tag)
             remainder = remainder.replace(tag, '')
@@ -1151,7 +1153,7 @@ class OfflineStudioTests(unittest.TestCase):
         parser.feed(self.html)
         self.assertEqual(len(parser.scripts), 1)
         self.assertNotIn('src', parser.scripts[0])
-        self.assertEqual(parser.links, [])
+        self.assertEqual(parser.links, [{'rel': 'canonical', 'href': CANONICAL_URL}])
         self.assertEqual(parser.images, [])
         self.assertEqual(parser.canvases, 2)
 
